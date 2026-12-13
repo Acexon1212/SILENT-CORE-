@@ -9,10 +9,10 @@ test('persists, orders and updates candles by provider series and timestamp', as
   const cache = new CandleCache(12000, 100, 'silent-core-cache-basic-test');
   await cache.save('BiQuote', 'BTCUSD', '1m', [bar(120), bar(60)]);
   await cache.save('BiQuote', 'BTCUSD', '1m', [bar(120, 12)]);
-  const rows = await cache.read('DifferentProvider', 'BTCUSD', '1m');
+  const rows = await cache.read('BiQuote', 'BTCUSD', '1m');
   assert.deepEqual(rows.map((row) => row.time), [60, 120]);
   assert.equal(rows[1].close, 12);
-  assert.deepEqual(await cache.read('BiQuote', 'BTCUSD', '1m'), []);
+  assert.deepEqual(await cache.read('DifferentProvider', 'BTCUSD', '1m'), []);
   cache.close();
 });
 
