@@ -48,7 +48,11 @@ export default function App() {
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'pine' | 'research'>('terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
-  const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([]);
+  const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([
+    {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
+    {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
+    {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
+  ]);
   const [catalogueState, setCatalogueState] = useState<'LOADING'|'READY'|'ERROR'>('LOADING');
   const [catalogueError, setCatalogueError] = useState<string|null>(null);
   const [catalogueQuery, setCatalogueQuery] = useState('');
@@ -332,6 +336,11 @@ export default function App() {
         });
         const merged = new Map<string, typeof mapped[number]>();
         for (const item of mapped) if (!merged.has(item.symbol)) merged.set(item.symbol,item);
+        for (const item of [
+          {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
+          {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
+          {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
+        ]) merged.set(item.symbol,item);
         if (!alive) return;
         setMarketCatalogue([...merged.values()].sort((a,b)=>a.symbol.localeCompare(b.symbol)));
         setCatalogueState('READY'); setCatalogueError(null);
