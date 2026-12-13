@@ -10,3 +10,42 @@
 .watchlist-wrap{border-bottom:1px solid #202a36;padding-bottom:8px}.watchlist-filters{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px}.watchlist-filters button{border:1px solid #26313e;background:#0d141d;color:#718398;border-radius:4px;padding:6px 10px;font-size:9px;letter-spacing:1px;white-space:nowrap}.watchlist-filters button.active{border-color:#5b7892;background:#172432;color:#d0dfed}.watchlist{padding:8px 0 4px}.chart-host{overflow:hidden;overscroll-behavior:contain;touch-action:pan-x pan-y}.chart-host .oac-grid{width:100%;height:100%;min-height:0}.chart-host .oac-grid__cell{min-width:0;min-height:0}.terminal-workspace[hidden]{display:none!important}
 @media(max-width:700px){.chart-host{height:50svh;min-height:320px;max-height:560px}.chart-host .oac-grid__bar{max-width:100%;overflow-x:auto}.watchlist-filters button,.watchlist button{min-height:36px}.chart-heading{padding:12px}.market-strip{padding:13px 0}.data-quality-panel{padding:10px}.quality-metrics{gap:7px 12px}}
 @media(orientation:landscape) and (max-height:520px){.chart-host{height:66svh;min-height:240px;max-height:none}.market-strip{padding:8px 0}.topbar{height:52px}}
+
+/* Landscape chart-first terminal: reduce chrome and give the plot the screen */
+@media (orientation:landscape) and (max-height:600px) {
+  html, body, #root { min-height:100%; height:100%; }
+  .app-shell { max-width:none; height:100dvh; min-height:0; overflow:auto; padding:0 8px 6px; }
+  .topbar { height:38px; min-height:38px; }
+  .brand-mark { width:27px; height:27px; font-size:10px; }
+  .brand { gap:7px; }
+  .brand strong { font-size:10px; }
+  .brand small { font-size:7px; margin-top:1px; }
+  .workspace-nav { height:32px; min-height:32px; padding:3px 0; gap:5px; }
+  .workspace-nav button { padding:5px 9px; font-size:8px; }
+  .market-strip { display:flex; align-items:center; gap:18px; padding:5px 8px; min-height:32px; }
+  .market-strip>div { flex-direction:row; align-items:center; gap:6px; }
+  .market-strip>div:nth-child(n+3) { display:none; }
+  .market-strip .eyebrow { font-size:7px; }
+  .market-strip strong { font-size:10px; }
+  .watchlist-wrap { display:none; }
+  .chart-section { margin-top:3px; border-radius:4px; }
+  .chart-heading { flex-direction:row; align-items:center; padding:5px 8px; min-height:31px; }
+  .chart-heading h1 { font-size:12px; margin:1px 0 0; }
+  .chart-heading .eyebrow { font-size:7px; }
+  .intervals { width:auto; gap:3px; }
+  .intervals button { flex:0 0 auto; padding:4px 7px; font-size:8px; }
+  .chart-host { height:calc(100dvh - 166px); min-height:210px; max-height:none; }
+  .feed-note { padding:4px 8px; font-size:7px; }
+  .data-quality-panel { padding:5px 8px; }
+  .quality-heading { font-size:7px; }
+  .quality-metrics { margin-top:4px; gap:4px 10px; }
+  .quality-metrics span { font-size:8px; }
+  .indicator-categories, footer { display:none; }
+}
+@media (orientation:landscape) and (max-height:420px) {
+  .topbar { height:32px; min-height:32px; }
+  .workspace-nav { height:27px; min-height:27px; }
+  .market-strip { min-height:25px; padding:2px 7px; }
+  .chart-host { height:calc(100dvh - 135px); min-height:180px; }
+  .data-quality-panel { display:none; }
+}
