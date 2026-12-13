@@ -8,6 +8,7 @@ import { CandleCache } from './bar-cache';
 import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
 import { sanitizeBars, type BarQualityReport } from './data-quality.js';
 import { createBarRecovery } from './bar-recovery.js';
+import { subscribeWithHistoryFallback } from './live-bar-fallback.js';
 export { providerForSymbol, providerLabel } from './provider-routing.js';
 export type { MarketProviderId } from './provider-routing.js';
 
@@ -138,13 +139,24 @@ export class MultiProviderFeed implements DataFeed {
       const lastKnown = this.lastBarTimes.get(seriesKey);
       if (lastKnown !== undefined) recovery.seed(lastKnown);
     }
-    const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar, meta) => {
-      void recovery.push(bar, meta);
-    }, {
-      ...options,
-      onResync: () => {
-        void recovery.resync().finally(() => options?.onResync?.());
+    const source = this.provider(request.symbol);
+    const stopProvider = subscribeWithHistoryFallback({
+      request,
+      getBars: (pollRequest) => source.getBars(pollRequest),
+      subscribeBars: (streamRequest, onBar, streamOptions) =>
+        source.subscribeBars(streamRequest, onBar, streamOptions),
+      options: {
+        ...options,
+        onResync: () => {
+          void recovery.resync().finally(() => options?.onResync?.());
+        },
       },
+      onBar: (bar, meta) => { void recovery.push(bar, meta); },
+      onError: (error) => console.warn(
+        '[SILENT CORE] Authoritative candle fallback failed for ' +
+          request.symbol + ' ' + request.interval + ':',
+        error.message,
+      ),
     });
     return () => {
       recovery.close();
