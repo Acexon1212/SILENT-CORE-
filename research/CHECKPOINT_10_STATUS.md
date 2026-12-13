@@ -21,12 +21,11 @@
 - Results are computed locally from the selected provider candles; they are not investment instructions.
 
 ## Verification
-- The implementation revision was built, typechecked, tested and deployed successfully before the final display refinement.
-- TypeScript, unit tests and production build passed on implementation commit `2cf330bc8351dd550f85c25f9d06ff8261492ca0`; subsequent trade-ledger/equity-curve refinements are undergoing their own CI and deployment checks.
+- Final implementation commit `571be06178c966f86845bbb0f1b0543e09b07470` passed TypeScript, unit tests, production build and GitHub Pages deployment. The verified revision includes the final-test trade ledger and equity curve.
 - Manual Android validation is outstanding: run the research backtest from the installed PWA, check insufficient-history errors, verify all three split cards and compare a second symbol/timeframe.
 
 ## Next stage
-- Add trade-by-trade ledger, equity curve and drawdown curve.
+- Add a drawdown curve alongside the equity curve.
 - Add a no-parameter-optimization walk-forward report with expanding/rolling windows.
 - Add benchmark and data-quality context.
 - Keep machine learning and model promotion gated until the deterministic baseline and holdout reporting are stable.
