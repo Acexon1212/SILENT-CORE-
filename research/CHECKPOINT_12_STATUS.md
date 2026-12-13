@@ -12,11 +12,11 @@ Production-readiness audit and automated safeguards are in progress. This checkp
 - **Documentation:** README updated to describe the actual Pine runtime, limitations, AGPL-3.0-only licence, quote-integrity rules and outstanding device checks.
 
 ## Automated exit criteria
-- Production dependency audit reports no high/critical production vulnerabilities, or each finding is explicitly assessed and remediated/accepted with rationale.
-- TypeScript check passes.
-- All unit tests pass.
-- Production build passes.
-- GitHub Pages deployment for the exact final commit succeeds.
+- **PASS — production dependency audit:** `npm audit --omit=dev --audit-level=high` passed; no high/critical production dependency advisories blocked the build. This does not assert that there are no low/moderate advisories.
+- **PASS — TypeScript:** `npm run typecheck` passed.
+- **PASS — unit tests:** `npm run test` passed, including quote validation and Pine policy regression tests.
+- **PASS — production build:** `npm run build` passed.
+- **PASS — GitHub Pages:** deployment completed successfully for code revision `55eb576d47b5b480240307bbc145ec5f883e55cb` (workflow run `49119551293`).
 - No secrets or credentials are committed; public repository settings and GitHub security features are reviewed by the owner.
 
 ## Physical Android exit criteria
@@ -37,4 +37,4 @@ Use the installed PWA on the actual Android handset and record results, not assu
 - No physical Android test was performed by CI.
 - No independent live BiQuote reachability/CORS/WebSocket test from the user's handset or mobile carrier is claimed.
 - No full penetration test or hardened Pine sandbox is claimed.
-- Dependency audit outcome and exact final commit CI/deployment status remain pending until Actions completes.
+- **Still pending:** physical Android/provider validation, full penetration testing, owner review of repository security settings, and independent live network verification.
