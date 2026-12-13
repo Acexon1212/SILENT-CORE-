@@ -196,3 +196,61 @@ test('Kraken trade ticks continue a seeded candle without resetting its open or 
     else globalThis.window = originalWindow;
   }
 });
+
+test('Kraken falls back to authoritative REST OHLC when the WebSocket candle stream is idle', async () => {
+  const originalWindow = globalThis.window;
+  const originalFetch = globalThis.fetch;
+  let pollCallback;
+  let cleared = false;
+  let socket;
+  globalThis.window = {
+    setTimeout: () => 1,
+    clearTimeout: () => undefined,
+    setInterval(callback) { pollCallback = callback; return 2; },
+    clearInterval(id) { cleared = id === 2; },
+  };
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      error: [],
+      result: {
+        XXBTZUSD: [
+          [1_800_000_000, '100', '102', '99', '101', '101', '12.5'],
+          [1_800_000_060, '101', '103', '100', '102', '102', '13.5'],
+        ],
+        last: 1_800_000_060,
+      },
+    }),
+  });
+  try {
+    const feed = new KrakenFeed(() => {
+      socket = new FakeSocket();
+      return socket;
+    });
+    const updates = [];
+    const unsubscribe = feed.subscribeBars(
+      { symbol: 'BTCUSD', interval: '1m' },
+      (bar) => updates.push(bar),
+    );
+    assert.equal(typeof pollCallback, 'function');
+    pollCallback();
+    await flush();
+    await flush();
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0], {
+      time: 1_800_000_060,
+      open: 101,
+      high: 103,
+      low: 100,
+      close: 102,
+      volume: 13.5,
+    });
+    unsubscribe();
+    assert.equal(cleared, true);
+    await feed.close();
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
