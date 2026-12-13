@@ -131,3 +131,9 @@ References:
 - https://github.com/hoox-sh/pyne/blob/main/COMPATIBILITY.md
 - https://www.tradingview.com/pine-script-docs/language/execution-model/
 - https://marketcalls.github.io/openalgo-charts/docs/indicators/
+
+## Integration addendum — 2026-12-13
+
+The SILENT CORE implementation pins the npm-published `pinets@0.13.1` package and includes its AGPL-3.0-only licence text. Although a v0.14.0 GitHub release tag exists, the npm registry package metadata still identifies 0.13.1 as the published version; do not claim that v0.14.0 is installed from npm until registry metadata confirms it.
+
+Checkpoint 9 currently executes indicator-only scripts in a disposable Web Worker using provider candles supplied by SILENT CORE. The worker is a responsiveness/termination boundary, not a hardened security sandbox. It does not yet draw Pine outputs on the chart. The app explicitly blocks external imports, `request.*`, and strategies in this first stage.
