@@ -9,6 +9,7 @@ import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, ty
 import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
+import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -36,6 +37,8 @@ export default function App() {
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [analysis, setAnalysis] = useState<AnalysisSnapshot | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [confluence, setConfluence] = useState<MultiTimeframeConfluence | null>(null);
+  const [confluenceError, setConfluenceError] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'pine' | 'research'>('terminal');
@@ -324,6 +327,25 @@ export default function App() {
       </div>
       <section className="indicator-readout" aria-live="polite">
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
+
+      <section className="confluence-panel" aria-live="polite">
+        <div className="confluence-heading">
+          <div><span className="eyebrow">CHECKPOINT 7 · MULTI-TIMEFRAME</span><h3>Human-style confluence review</h3></div>
+          <strong className={confluence?.state === 'ALIGNED' ? 'confluence-aligned' : 'confluence-wait'}>{confluence?.state ?? 'LOADING'}</strong>
+        </div>
+        <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading 4H, 1H, 15M and 5M provider candles…'}</p>
+        {confluence && <div className="confluence-frames">
+          {confluence.rows.map((row) => <div className="confluence-frame" key={row.timeframe}>
+            <strong>{row.timeframe.toUpperCase()}</strong><b>{row.ready ? row.direction.toUpperCase() : 'WAIT'}</b>
+            <span>{row.ready ? `${row.score}/${row.maxScore} evidence` : 'History incomplete'}</span>
+          </div>)}
+        </div>}
+        {confluence && <div className="confluence-meter">
+          <span>BULLISH EVIDENCE <b>{confluence.bullishPercent}%</b></span>
+          <span>BEARISH EVIDENCE <b>{confluence.bearishPercent}%</b></span>
+        </div>}
+        <p className="analysis-footnote">Evidence agreement is not win probability. WAIT is intentional when history is incomplete, timeframes conflict, or confirmation is missing. This panel does not generate orders or replace human risk assessment.</p>
+      </section>
         {analysisError && <p className="analysis-warning">Analysis refresh failed: {analysisError}. Last successful values are not treated as current.</p>}
         {!analysis && !analysisError && <p className="analysis-muted">Loading up to 250 verified candles for {symbol} · {interval}…</p>}
         {analysis && <div className="readout-grid">
