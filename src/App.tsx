@@ -13,6 +13,7 @@ import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './
 import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
 import { attachPinePlots, type PineChartHost, type PineLineSeries } from './pine/chart-adapter.js';
 import { runEmaCrossoverResearch, type BacktestConfig, type ResearchBacktestResult } from './research/backtest.js';
+import { assessResearchContext } from './research/analysis-bridge.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -23,7 +24,7 @@ type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
 type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 type PineRunStatus = 'IDLE' | 'LOADING DATA' | 'RUNNING' | 'READY' | 'ERROR';
-type ResearchRunRecord = { symbol: string; interval: string; result: ResearchBacktestResult };
+type ResearchRunRecord = { symbol: string; interval: string; completedAt: number; result: ResearchBacktestResult };
 type PineRunMessage =
   | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number;values:Array<{time:number;value:number|null}>}>; alerts:number; warnings:string[]; overlay:boolean }
   | { ok: false; error: string };
@@ -200,7 +201,7 @@ export default function App() {
       });
       if (bars.length < 120) throw new Error(`Only ${bars.length} closed provider candles are available for ${runSymbol} ${runInterval}. At least 120 are required; the still-forming candle is excluded.`);
       const result = runEmaCrossoverResearch(bars, researchConfig);
-      setResearchRun({ symbol: runSymbol, interval: runInterval, result });
+      setResearchRun({ symbol: runSymbol, interval: runInterval, completedAt: Date.now(), result });
     } catch (error) {
       setResearchError(error instanceof Error ? error.message : 'Research backtest failed.');
     } finally {
@@ -649,6 +650,25 @@ export default function App() {
     {activeWorkspace === 'analysis' && <section className="workspace-panel analysis-workspace">
       <div className="section-heading"><div><span className="eyebrow">PROVIDER-DERIVED MARKET INTELLIGENCE</span><h1>Live Analysis</h1></div><span className="muted">{symbol} · AUTO REFRESH</span></div>
       <p className="workspace-copy">Confluence, technical indicators and confirmed institutional price-action calculations for the selected instrument. Use the interactive controls to switch views.</p>
+      {(() => {
+        const researchContext = assessResearchContext(researchRun, symbol, interval);
+        return <section className="notice-panel research-context-panel" aria-live="polite">
+          <div className="readout-heading"><div><span className="eyebrow">CHECKPOINT 11 · RESEARCH CONTEXT</span><h3>Historical research evidence</h3></div><strong className={researchContext.matched ? 'confluence-wait' : 'muted'}>{researchContext.label}</strong></div>
+          <p>{researchContext.explanation}</p>
+          {researchContext.matched && <>
+            <div className="readout-metrics">
+              <span>Research run <b>{new Date(researchContext.completedAt!).toLocaleString()}</b></span>
+              <span>Test trades <b>{researchContext.testTrades}</b></span>
+              <span>Test return <b>{formatMetric(researchContext.testReturnPct,2)}%</b></span>
+              <span>Buy & hold <b>{formatMetric(researchContext.buyHoldReturnPct,2)}%</b></span>
+              <span>Test max drawdown <b>{formatMetric(researchContext.maxDrawdownPct,2)}%</b></span>
+            </div>
+            <p className="analysis-footnote">Matched to {symbol} · {interval.toUpperCase()}. This is a historical, local backtest summary—not live confluence, a probability of profit, a trade signal, or an execution instruction. It is not refreshed automatically when new candles arrive. Rerun Research Lab to update it.</p>
+          </>}
+          {!researchContext.matched && <p className="analysis-footnote">Research evidence is kept separate from live indicator calculations. A result from another symbol or timeframe is never reused.</p>}
+          <div className="workspace-actions"><button onClick={() => setActiveWorkspace('research')}>OPEN RESEARCH LAB</button></div>
+        </section>;
+      })()}
       <section className="indicator-readout analysis-readout" aria-live="polite">
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
 
