@@ -31,6 +31,17 @@ type PineRunMessage =
 function formatMetric(value: unknown, digits = 5): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—';
 }
+function equityPolyline(points: Array<{ time: number; equity: number }>): string {
+  if (points.length < 2) return '';
+  const values = points.map((point) => point.equity);
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min || 1;
+  return points.map((point, index) => {
+    const x = 5 + index / (points.length - 1) * 290;
+    const y = 85 - (point.equity - min) / range * 75;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
 
 export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
@@ -770,6 +781,15 @@ export default function App() {
           </article>;
         })}</div>
         <p>Chronological split: development 60% · validation 20% · final test 20%. The test segment is not used to tune parameters.</p>
+        <div className="research-equity"><strong>FINAL TEST · EQUITY CURVE</strong><svg viewBox="0 0 300 90" role="img" aria-label="Test segment equity curve"><polyline points={equityPolyline(researchRun.result.splits.test.equityCurve)} /></svg></div>
+        <details><summary>Final test trade ledger ({researchRun.result.splits.test.tradesLog.length} trades)</summary>
+          <div className="research-ledger-wrap"><table className="research-ledger"><thead><tr><th>ENTRY</th><th>EXIT</th><th>ENTRY PRICE</th><th>EXIT PRICE</th><th>NET PNL</th><th>RETURN</th><th>EXIT</th></tr></thead>
+            <tbody>{researchRun.result.splits.test.tradesLog.slice(-50).map((trade,index) => <tr key={`${trade.entryTime}-${trade.exitTime}-${index}`}>
+              <td>{new Date(trade.entryTime * 1000).toLocaleString()}</td><td>{new Date(trade.exitTime * 1000).toLocaleString()}</td>
+              <td>{formatMetric(trade.entryPrice,6)}</td><td>{formatMetric(trade.exitPrice,6)}</td>
+              <td>{formatMetric(trade.pnl,2)}</td><td>{formatMetric(trade.returnPct,2)}%</td><td>{trade.exitReason}</td>
+            </tr>)}</tbody></table></div>
+        </details>
         <details><summary>Backtest assumptions and exclusions</summary><ul>{researchRun.result.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul></details>
       </div>}
       <div className="notice-panel"><strong>Research controls</strong><p>Long-only, unleveraged simulation · close signal, next-open fill · fixed user-entered costs · no funding, market impact, partial fills or taxes. Provider candle history may be limited; missing data is not fabricated. A good historical result is not proof of future performance.</p></div>
