@@ -103,6 +103,7 @@ export class CandleCache {
     const index = transaction.objectStore(STORE).index('seriesTime');
     const range = IDBKeyRange.bound([seriesKey, 0], [seriesKey, Number.MAX_SAFE_INTEGER]);
     let count = 0;
+    const done = transactionDone(transaction);
     await new Promise<void>((resolve, reject) => {
       const request = index.openCursor(range, 'prev');
       request.onsuccess = () => {
@@ -114,6 +115,6 @@ export class CandleCache {
       };
       request.onerror = () => reject(request.error ?? new Error('Could not trim local candle cache.'));
     });
-    await transactionDone(transaction);
+    await done;
   }
 }
