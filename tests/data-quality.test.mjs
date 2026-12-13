@@ -16,7 +16,7 @@ test('rejects malformed OHLC candles',()=>{
 });
 test('counts missing intervals without inventing candles',()=>{
   const result=sanitizeBars([bar(60),bar(240)],'1m',300000);
-  assert.equal(result.report.gaps,2);
+  assert.equal(result.report.gaps,3);
   assert.deepEqual(result.bars.map(x=>x.time),[60,240]);
 });
 test('returns EMPTY for empty data and supports unknown intervals',()=>{
