@@ -67,3 +67,8 @@
   .chart-host .oac-grid__bar { min-height:25px; height:25px; }
   .feed-note { flex-basis:16px; height:16px; min-height:16px; }
 }
+
+@media (orientation:landscape) and (max-height:600px) {
+  /* Let the chart itself become the app header in landscape. */
+  .topbar { display:none !important; }
+}
