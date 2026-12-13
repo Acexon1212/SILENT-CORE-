@@ -11,6 +11,7 @@ import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
 import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
+import { attachPinePlots, type PineChartHost, type PineLineSeries } from './pine/chart-adapter.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -22,7 +23,7 @@ type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 type PineRunStatus = 'IDLE' | 'LOADING DATA' | 'RUNNING' | 'READY' | 'ERROR';
 type PineRunMessage =
-  | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number}>; alerts:number; warnings:string[] }
+  | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number;values:Array<{time:number;value:number|null}>}>; alerts:number; warnings:string[]; overlay:boolean }
   | { ok: false; error: string };
 
 function formatMetric(value: unknown, digits = 5): string {
@@ -35,6 +36,8 @@ export default function App() {
   const feed = useRef<MultiProviderFeed | null>(null);
   const pineWorker = useRef<Worker | null>(null);
   const pineTimeout = useRef<number | null>(null);
+  const pineSeries = useRef<PineLineSeries[]>([]);
+  const pineOutputPane = useRef<unknown | null>(null);
   const [symbol, setSymbol] = useState('EURUSD');
   const [watchlistGroup, setWatchlistGroup] = useState<WatchlistGroup>('ALL');
   const [interval, setInterval] = useState<CandleInterval>('5m');
@@ -73,6 +76,11 @@ export default function App() {
   const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
   const [pineError, setPineError] = useState<string | null>(null);
   const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
+  const clearPinePlots = () => {
+    pineSeries.current.forEach((series) => series.remove());
+    pineSeries.current = [];
+  };
+
   const stopPineScript = () => {
     pineWorker.current?.terminate();
     pineWorker.current = null;
@@ -83,6 +91,7 @@ export default function App() {
 
   const runPineScript = async () => {
     stopPineScript();
+    clearPinePlots();
     setPineError(null);
     setPineResult(null);
     setPineStatus('LOADING DATA');
@@ -115,6 +124,20 @@ export default function App() {
         pineWorker.current = null;
         worker.terminate();
         if (!event.data.ok) { setPineStatus('ERROR'); setPineError(event.data.error); return; }
+        const activeWidget = grid.current?.active().widget;
+        if (activeWidget && activeWidget.symbol() === event.data.symbol) {
+          const attached = attachPinePlots(
+            activeWidget.chart as unknown as PineChartHost,
+            event.data.plots,
+            pineSeries.current,
+            pineOutputPane.current,
+            event.data.overlay,
+          );
+          pineSeries.current = attached.series;
+          pineOutputPane.current = attached.outputPane;
+        } else {
+          setPineError('The chart symbol changed while the script was running. Results are shown below but were not attached to the chart.');
+        }
         setPineResult(event.data);
         setPineStatus('READY');
       };
@@ -136,6 +159,8 @@ export default function App() {
 
   useEffect(() => () => {
     pineWorker.current?.terminate();
+    pineSeries.current.forEach((series) => series.remove());
+    pineSeries.current = [];
     if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
   }, []);
 
@@ -229,12 +254,14 @@ export default function App() {
           cell.widget.on('symbol', (event) => {
             if (desk.active().id !== cell.id) return;
             marketFeed.setActiveSymbol(event.symbol);
+            clearPinePlots();
             setSymbol(event.symbol);
             setDataQuality(null);
             setMessage(`Loading ${event.symbol} from ${providerLabel(event.symbol)}…`);
           }),
           cell.widget.on('interval', (event) => {
             if (desk.active().id === cell.id && intervals.includes(event.interval as CandleInterval)) {
+              clearPinePlots();
               setInterval(event.interval as CandleInterval);
               setDataQuality(null);
             }
@@ -684,7 +711,7 @@ export default function App() {
         <div className="readout-metrics">{pineResult.plots.map((plot) => <span key={plot.name}>{plot.name} <b>{plot.latestValue === null ? '—' : plot.latestValue.toLocaleString(undefined,{maximumFractionDigits:8})}</b></span>)}</div>
         {pineResult.warnings.length > 0 && <p className="analysis-warning">{pineResult.warnings.join(' · ')}</p>}
       </div>}
-      <div className="notice-panel"><strong>Current runtime boundaries</strong><p>Indicator scripts only · Pine v5/v6 syntax accepted by the runtime (v6 parity is incomplete) · 500-bar cap · 10-second worker deadline · external imports and request.* disabled · missing volume remains unavailable, not fabricated. Outputs are not drawn on the chart yet. PineTS is independent software and is not affiliated with TradingView.</p></div>
+      <div className="notice-panel"><strong>Current runtime boundaries</strong><p>Indicator scripts only · Pine v5/v6 syntax accepted by the runtime (v6 parity is incomplete) · 500-bar cap · 10-second worker deadline · external imports and request.* disabled · missing volume remains unavailable, not fabricated. Pine plots are drawn on the active chart; rerun after changing the symbol or timeframe. PineTS is independent software and is not affiliated with TradingView.</p></div>
       <p className="analysis-footnote">PineTS 0.13.1 is AGPL-3.0-only. Its licence is included in the repository. <a href="https://github.com/Acexon1212/SILENT-CORE-" target="_blank" rel="noreferrer">View SILENT CORE source</a> · <a href="https://github.com/LuxAlgo/PineTS" target="_blank" rel="noreferrer">PineTS upstream</a>. Review licence obligations before changing the project's distribution model.</p>
     </section>}
     {activeWorkspace === 'research' && <section className="workspace-panel">
