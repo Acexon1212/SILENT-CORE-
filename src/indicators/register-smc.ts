@@ -53,7 +53,7 @@ register({
     const step=intervalSeconds(bars);
     const strong=values.structure.bias==='bullish'?latestLow:values.structure.bias==='bearish'?latestHigh:null;
     const weak=values.structure.bias==='bullish'?latestHigh:values.structure.bias==='bearish'?latestLow:null;
-    if(strong) items.push({kind:'line',overlay:true,from:{time:bars[strong.index].time,price:strong.price},to:{time:tail.time+step*20,price:strong.price},color:'#28a77d',lineStyle:'dashed',text:'Strong'});
+    if(strong) items.push({kind:'line',overlay:true,from:{time:bars[strong.index].time,price:strong.price},to:{time:tail.time+step*20,price:strong.price},color:'#28a77d',lineStyle:'dashed'});
     if(weak) items.push({kind:'line',overlay:true,from:{time:bars[weak.index].time,price:weak.price},to:{time:tail.time+step*20,price:weak.price},color:'#d69a54',lineStyle:'dotted'});
     return items;
   },
@@ -126,9 +126,9 @@ register({
   id:'sc-premium-discount',name:'SC Premium / Discount Zones',category:'Institutional',placement:'onchart',
   inputs:[{key:'lookback',type:'number',label:'Range lookback',default:50,min:10,max:500}],
   plots:[{key:'placeholder',type:'line',title:'Premium / Discount',style:{color:'transparent'}}],
-  calc(bars,s){return {placeholder:placeholder(bars),range:premiumDiscount(bars,Number(s.lookback))};},
+  calc(bars,s){const lookback=Number(s.lookback);return {placeholder:placeholder(bars),range:premiumDiscount(bars,lookback),rangeStartTime:bars[Math.max(0,bars.length-lookback)]?.time};},
   draws({bars,values}){
-    const range=values.range;const first=bars.at(-Math.min(bars.length,Number(values.range?50:50)));const last=bars.at(-1);
+    const range=values.range;const first=bars.find((bar)=>bar.time===values.rangeStartTime);const last=bars.at(-1);
     if(!range||!first||!last)return [];
     const step=intervalSeconds(bars);const end=last.time+step*20;
     return [
