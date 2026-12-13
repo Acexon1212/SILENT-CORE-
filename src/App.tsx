@@ -65,13 +65,17 @@ export default function App() {
     feed.current = marketFeed;
     const workspaceStorage = createIndexedDbWorkspaceStorage(window.indexedDB, 'silent-core-workspaces');
     const workspaces = new WorkspaceRepository(workspaceStorage, 'silent-core');
+    // Keep phone layouts to one active chart in both orientations. The shortest
+    // viewport side remains small after rotation, while touch tablets retain the grid.
+    const phoneSizedTouch = window.matchMedia('(pointer: coarse)').matches &&
+      Math.min(window.innerWidth, window.innerHeight) < 600;
     const desk = createChartGrid(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
       theme: 'dark', mobile: 'always', persist: 'silent-core-desk', intervals,
       workspaces, fullscreen: true, timezone: 'Africa/Lagos', zoomAnchor: 'right',
       lookbackBars: 250, typingNavigation: true, indicators: true,
       preset: '1x2', presets: ['1x1', '1x2', '2x1', '2x2'],
-      compactWidth: 640, toolbar: true, links: { crosshair: true, viewport: true },
+      compactWidth: phoneSizedTouch ? 960 : 640, toolbar: true, links: { crosshair: true, viewport: true },
     });
     grid.current = desk;
     let disposed = false;
