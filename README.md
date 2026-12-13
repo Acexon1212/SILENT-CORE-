@@ -36,8 +36,6 @@ npm run dev
 ## Data limitations
 - BiQuote's source mix is broker/dealer/venue-derived. FX and CFD prices are indicative provider prices, not official exchange benchmarks; FX/CFD volume is not exchange-traded volume.
 - BiQuote terms permit use/display/cache inside a product but prohibit raw-feed resale or redistribution through a competing data service. See https://api.biquote.io/terms.html.
-- Kraken Spot is an exchange-specific crypto source, not consolidated global crypto volume.
-- Kraken REST OHLC returns at most 720 recent entries and includes the active uncommitted candle. Local cache extends history only as bars are collected; it does not magically backfill a full historical archive.
 - The chart receives provider candle events. Intrabar semantics, missing-candle gap repair, and long offline replay still need dedicated tests.
 - Live API reachability, CORS and WebSocket connectivity have not yet been verified on an Android device or a Nigerian mobile network.
 - Offline mode serves cached app assets and cached candles where available; live quotes and new bars still require connectivity.
