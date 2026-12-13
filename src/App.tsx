@@ -41,7 +41,8 @@ export default function App() {
   const [confluenceError, setConfluenceError] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'pine' | 'research'>('terminal');
+  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'pine' | 'research'>('terminal');
+  const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
 
   useEffect(() => {
@@ -308,6 +309,7 @@ export default function App() {
     </header>
     <nav className="workspace-nav" aria-label="Workspaces">
       <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => setActiveWorkspace('terminal')}>MARKET TERMINAL</button>
+      <button className={activeWorkspace === 'analysis' ? 'active' : ''} onClick={() => setActiveWorkspace('analysis')}>LIVE ANALYSIS</button>
       <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
       <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
     </nav>
@@ -354,10 +356,23 @@ export default function App() {
         <article className="category-card technical"><span className="category-icon">◫</span><div><h3>Technical Analysis</h3><p>Trend · Momentum · Volatility · Volume</p></div><button onClick={() => grid.current?.active().widget.openIndicatorPicker()}>OPEN STUDIES</button></article>
         <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button onClick={() => { grid.current?.active().widget.openIndicatorPicker(); document.getElementById('institutional-readout')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>OPEN SMC STUDIES</button></article>
       </div>
-      <section className="indicator-readout" aria-live="polite">
+
+    </section>
+    </section>
+    {activeWorkspace === 'analysis' && <section className="workspace-panel analysis-workspace">
+      <div className="section-heading"><div><span className="eyebrow">PROVIDER-DERIVED MARKET INTELLIGENCE</span><h1>Live Analysis</h1></div><span className="muted">{symbol} · AUTO REFRESH</span></div>
+      <p className="workspace-copy">Confluence, technical indicators and confirmed institutional price-action calculations for the selected instrument. Use the interactive controls to switch views.</p>
+      <section className="indicator-readout analysis-readout" aria-live="polite">
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
 
-      <section className="confluence-panel" aria-live="polite">
+        <nav className="analysis-tabs" aria-label="Analysis sections">
+          <button className={analysisView === 'all' ? 'active' : ''} onClick={() => setAnalysisView('all')}>OVERVIEW</button>
+          <button className={analysisView === 'confluence' ? 'active' : ''} onClick={() => setAnalysisView('confluence')}>CONFLUENCE</button>
+          <button className={analysisView === 'technical' ? 'active' : ''} onClick={() => setAnalysisView('technical')}>TECHNICAL</button>
+          <button className={analysisView === 'institutional' ? 'active' : ''} onClick={() => setAnalysisView('institutional')}>INSTITUTIONAL</button>
+        </nav>
+
+      <section className={`confluence-panel ${analysisView !== 'all' && analysisView !== 'confluence' ? 'analysis-hidden' : ''}` aria-live="polite">
         <div className="confluence-heading">
           <div><span className="eyebrow">CHECKPOINT 7 · MULTI-TIMEFRAME</span><h3>Human-style confluence review</h3></div>
           <strong className={confluence?.state === 'ALIGNED' ? 'confluence-aligned' : 'confluence-wait'}>{confluence?.state ?? 'LOADING'}</strong>
@@ -378,7 +393,7 @@ export default function App() {
         {analysisError && <p className="analysis-warning">Analysis refresh failed: {analysisError}. Last successful values are not treated as current.</p>}
         {!analysis && !analysisError && <p className="analysis-muted">Loading up to 250 verified candles for {symbol} · {interval}…</p>}
         {analysis && <div className="readout-grid">
-          <div className="readout-group"><strong>TECHNICAL</strong>
+          <div className={`readout-group ${analysisView !== 'all' && analysisView !== 'technical' ? 'analysis-hidden' : ''}`}><strong>TECHNICAL</strong>
             <div className="readout-metrics">
               <span>EMA 20 <b>{formatMetric(analysis.technical?.ema20)}</b></span>
               <span>EMA 50 <b>{formatMetric(analysis.technical?.ema50)}</b></span>
@@ -391,7 +406,7 @@ export default function App() {
               <span>MFI* <b>{formatMetric(analysis.technical?.mfi, 2)}</b></span>
             </div>
           </div>
-          <div className="readout-group" id="institutional-readout"><strong>INSTITUTIONAL · CONFIRMED EVENTS</strong>
+          <div className={`readout-group ${analysisView !== 'all' && analysisView !== 'institutional' ? 'analysis-hidden' : ''}`} id="institutional-readout"><strong>INSTITUTIONAL · CONFIRMED EVENTS</strong>
             <div className="readout-metrics">
               <span>Structure bias <b>{analysis.institutional?.structure.bias.toUpperCase() ?? '—'}</b></span>
               <span>Latest structure <b>{analysis.institutional?.structure.latest ? analysis.institutional.structure.latest.type+' '+analysis.institutional.structure.latest.direction : 'NONE'}</b></span>
@@ -413,8 +428,7 @@ export default function App() {
         </div>}
         <p className="analysis-footnote">* VWAP, OBV and MFI require provider volume. If volume is missing or unreliable, these readings are incomplete. Pivot-based structure confirms only after its right-side bars close. Metrics refresh from provider history every 10 seconds; this panel does not place trades.</p>
       </section>
-    </section>
-    </section>
+    </section>}
     {activeWorkspace === 'pine' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">PINE-COMPATIBLE SCRIPTING</span><h1>Pine Lab</h1></div><span className="muted">ENGINE INTEGRATION IN PROGRESS</span></div>
       <p className="workspace-copy">Write or paste Pine Script source here. The selected market feed will supply candles when the PineTS runtime adapter is connected. This editor preview does not execute scripts yet.</p>
