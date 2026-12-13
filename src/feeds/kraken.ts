@@ -109,7 +109,10 @@ export async function getKrakenQuote(symbol: string, signal?: AbortSignal): Prom
 
 class KrakenRealtime {
   private socket: WebSocket | null = null;
-  constructor(private readonly socketFactory: (url: string) => WebSocket = (url) => new WebSocket(url)) {}
+  private readonly socketFactory: (url: string) => WebSocket;
+  constructor(socketFactory: (url: string) => WebSocket = (url) => new WebSocket(url)) {
+    this.socketFactory = socketFactory;
+  }
   private readonly quoteListeners = new Map<string, Set<QuoteListener>>();
   private readonly barListeners = new Map<string, Set<BarListener>>();
   private readonly statusListeners = new Set<StatusListener>();
