@@ -143,6 +143,8 @@ class KrakenRealtime {
   private readonly latestBars = new Map<string, Bar>();
   private readonly authoritativeBars = new Set<string>();
   private reconnectTimer: number | null = null;
+  private heartbeatWatchdog: number | null = null;
+  private lastMessageAt = 0;
   private retryDelay = 1000;
   private disposed = false;
   private status: Status = 'disconnected';
@@ -217,11 +219,23 @@ class KrakenRealtime {
       this.latestBars.clear();
       this.authoritativeBars.clear();
       this.syncSubscriptions();
+      // Kraken sends an application-level heartbeat about once per second
+      // while subscribed. A socket can stay open after an OHLC subscribe ACK
+      // yet stop receiving all frames; force the existing reconnect path if
+      // the application stream is silent for ten seconds.
+      this.lastMessageAt = Date.now();
+      this.armHeartbeatWatchdog(socket);
       for (const listeners of this.barListeners.values()) for (const listener of listeners) listener.onResync?.();
     };
-    socket.onmessage = (event: MessageEvent<string>) => this.handleMessage(event.data);
+    socket.onmessage = (event: MessageEvent<string>) => {
+      this.lastMessageAt = Date.now();
+      this.armHeartbeatWatchdog(socket);
+      this.handleMessage(event.data);
+    };
     socket.onerror = () => this.setStatus('error', 'Kraken WebSocket reported a connection error.');
     socket.onclose = () => {
+      this.clearHeartbeatWatchdog();
+      this.lastMessageAt = 0;
       this.sentQuotes.clear();
       this.sentBars.clear();
       this.sentTrades.clear();
@@ -236,6 +250,27 @@ class KrakenRealtime {
         else this.setStatus('disconnected');
       }, delay);
     };
+  }
+  private clearHeartbeatWatchdog(): void {
+    if (this.heartbeatWatchdog !== null) window.clearTimeout(this.heartbeatWatchdog);
+    this.heartbeatWatchdog = null;
+  }
+  private armHeartbeatWatchdog(socket: WebSocket): void {
+    this.clearHeartbeatWatchdog();
+    if (this.disposed || socket.readyState !== 1 ||
+      (!this.quoteListeners.size && !this.barListeners.size)) return;
+    this.heartbeatWatchdog = window.setTimeout(() => {
+      this.heartbeatWatchdog = null;
+      if (this.disposed || this.socket !== socket || socket.readyState !== 1) return;
+      const idleMs = Date.now() - this.lastMessageAt;
+      if (idleMs < 10_000) {
+        this.armHeartbeatWatchdog(socket);
+        return;
+      }
+      this.setStatus('reconnecting', 'Kraken WebSocket is open but no application frames or heartbeats arrived for 10 seconds; reconnecting.');
+      // The normal close handler clears subscriptions and reconnects with backoff.
+      socket.close(4000, 'Kraken application heartbeat timeout');
+    }, 10_000);
   }
   private send(payload: object): void {
     if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(payload));
@@ -375,6 +410,8 @@ class KrakenRealtime {
     this.disposed = true;
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    this.clearHeartbeatWatchdog();
+    this.lastMessageAt = 0;
     this.quoteListeners.clear();
     this.barListeners.clear();
     this.statusListeners.clear();
