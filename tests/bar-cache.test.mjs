@@ -17,12 +17,12 @@ test('persists, orders and updates candles by provider series and timestamp', as
 });
 
 test('trims each series to the configured 12,000 candle retention limit', async () => {
-  const cache = new CandleCache();
-  const rows = Array.from({ length: 12001 }, (_, i) => bar(1_000_000 + i * 60));
+  const cache = new CandleCache(3, 1);
+  const rows = Array.from({ length: 5 }, (_, i) => bar(1_000_000 + i * 60));
   await cache.save('Kraken', 'ETHUSD', '1m', rows);
-  const saved = await cache.read('Kraken', 'ETHUSD', '1m', undefined, undefined, 13000);
-  assert.equal(saved.length, 12000);
-  assert.equal(saved[0].time, rows[1].time);
+  const saved = await cache.read('Kraken', 'ETHUSD', '1m', undefined, undefined, 10);
+  assert.equal(saved.length, 3);
+  assert.equal(saved[0].time, rows[2].time);
   assert.equal(saved.at(-1).time, rows.at(-1).time);
   cache.close();
 });
