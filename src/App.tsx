@@ -75,8 +75,8 @@ export default function App() {
     const cellSubscriptions = new Map<string, Array<() => void>>();
     const syncActiveCell = () => {
       const active = desk.active();
-      const activeSymbol = active.widget.getSymbol();
-      const activeInterval = active.widget.getInterval();
+      const activeSymbol = active.widget.symbol();
+      const activeInterval = active.widget.interval();
       if (activeSymbol) {
         marketFeed.setActiveSymbol(activeSymbol);
         setSymbol(activeSymbol);
