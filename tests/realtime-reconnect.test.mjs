@@ -39,7 +39,7 @@ class FakeSocket {
   send(value) { this.sent.push(JSON.parse(value)); }
   open() { this.readyState = 1; this.onopen?.(); }
   disconnect() { this.readyState = 3; this.onclose?.(); }
-  close() { this.readyState = 3; this.onclose?.(); }
+  close(...args) { this.closeArgs = args; this.readyState = 3; this.onclose?.(); }
 }
 
 test('BiQuote SignalR reconnect restores candle subscriptions and requests history resync', async () => {
@@ -64,14 +64,23 @@ test('BiQuote SignalR reconnect restores candle subscriptions and requests histo
   await feed.close();
 });
 
-test('Kraken WebSocket reconnect resubscribes OHLC and invokes history resync', async () => {
+test('Kraken WebSocket reconnects on missed application heartbeats and restores both candle streams', async () => {
   const sockets = [];
-  const callbacks = [];
   const originalWindow = globalThis.window;
-  const timers = [];
+  const originalDateNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  let nextTimer = 0;
+  const timers = new Map();
+  const runNextTimer = () => {
+    const entry = timers.entries().next().value;
+    assert.ok(entry, 'expected one active timer');
+    timers.delete(entry[0]);
+    entry[1]();
+  };
   globalThis.window = {
-    setTimeout(callback) { timers.push(callback); return timers.length; },
-    clearTimeout() {},
+    setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
+    clearTimeout(id) { timers.delete(id); },
   };
   try {
     const feed = new KrakenFeed((url) => {
@@ -87,18 +96,39 @@ test('Kraken WebSocket reconnect resubscribes OHLC and invokes history resync', 
     );
     assert.equal(sockets.length, 1);
     sockets[0].socket.open();
-    assert.equal(sockets[0].socket.sent.filter((x) => x.method === 'subscribe' && x.params.channel === 'ohlc').length, 1);
+    const firstChannels = sockets[0].socket.sent
+      .filter((x) => x.method === 'subscribe')
+      .map((x) => x.params.channel);
+    assert.deepEqual(firstChannels.sort(), ['ohlc', 'trade']);
     assert.equal(resyncs, 1);
+    assert.equal(timers.size, 1, 'one heartbeat watchdog should be active');
+
+    // A normal disconnect should clear the watchdog and reconnect with backoff.
     sockets[0].socket.disconnect();
-    assert.equal(timers.length, 1);
-    timers.shift()();
+    assert.equal(timers.size, 1, 'only the reconnect timer should remain');
+    runNextTimer();
     assert.equal(sockets.length, 2);
     sockets[1].socket.open();
-    assert.equal(sockets[1].socket.sent.filter((x) => x.method === 'subscribe' && x.params.channel === 'ohlc').length, 1);
+    const restoredChannels = sockets[1].socket.sent
+      .filter((x) => x.method === 'subscribe')
+      .map((x) => x.params.channel);
+    assert.deepEqual(restoredChannels.sort(), ['ohlc', 'trade']);
     assert.equal(resyncs, 2);
+
+    // Simulate a socket that stays open but sends no application heartbeat.
+    // The ten-second watchdog must close it and trigger the standard reconnect.
+    now += 10_001;
+    runNextTimer();
+    assert.equal(sockets[1].socket.closeArgs?.[0], 4000);
+    assert.match(sockets[1].socket.closeArgs?.[1] ?? '', /heartbeat timeout/i);
+    assert.equal(timers.size, 1, 'heartbeat timeout should schedule reconnect');
+    runNextTimer();
+    assert.equal(sockets.length, 3);
+
     unsubscribe();
     await feed.close();
   } finally {
+    Date.now = originalDateNow;
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
   }
