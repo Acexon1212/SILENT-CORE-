@@ -73,9 +73,20 @@ function mapWsBar(raw: Record<string, unknown>): Bar | null {
   return volume === null ? { time, open, high, low, close } : { time, open, high, low, close, volume };
 }
 async function requestJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
+  let response: Response;
+  try {
+    response = await fetch(url, { signal, headers: { Accept: 'application/json' }, cache: 'no-store', mode: 'cors' });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    throw new Error(`Kraken history request failed before an HTTP response (${reason}). Check device connectivity, DNS, and browser access to api.kraken.com; no candles were substituted.`);
+  }
   if (!response.ok) throw new Error(`Kraken returned HTTP ${response.status}.`);
-  const payload = await response.json() as RestResponse;
+  let payload: RestResponse;
+  try { payload = await response.json() as RestResponse; }
+  catch (error) {
+    throw new Error(`Kraken returned an unreadable response: ${error instanceof Error ? error.message : String(error)}`);
+  }
   if (Array.isArray(payload.error) && payload.error.length) {
     throw new Error(`Kraken API error: ${payload.error.map(String).join(', ')}`);
   }
@@ -179,7 +190,9 @@ class KrakenRealtime {
     this.socket = socket;
     socket.onopen = () => {
       this.retryDelay = 1000;
-      this.setStatus('live');
+      // A TCP/WebSocket handshake is not proof of a working market feed.
+      // Remain CONNECTING until a valid ticker or OHLC payload is received.
+      this.setStatus('connecting', 'Kraken socket connected; waiting for a valid market-data message.');
       this.sentQuotes.clear();
       this.sentBars.clear();
       this.syncSubscriptions();
@@ -242,12 +255,18 @@ class KrakenRealtime {
   private handleMessage(raw: string): void {
     let frame: KrakenFrame;
     try { frame = JSON.parse(raw) as KrakenFrame; } catch { return; }
+    if (frame.type === 'status' && frame.error) {
+      this.setStatus('error', `Kraken subscription error: ${String(frame.error)}`);
+      return;
+    }
     if (!Array.isArray(frame.data)) return;
+    let receivedValidMarketData = false;
     if (frame.channel === 'ticker') {
       for (const value of frame.data) {
         if (!value || typeof value !== 'object') continue;
         const quote = mapWsQuote(value as Record<string, unknown>);
         if (!quote) continue;
+        receivedValidMarketData = true;
         for (const listener of this.quoteListeners.get(quote.symbol) ?? []) listener(quote);
       }
     } else if (frame.channel === 'ohlc') {
@@ -260,9 +279,11 @@ class KrakenRealtime {
         if (!symbol || !bar || interval === null) continue;
         const intervalName = Object.entries(INTERVALS).find(([, minutes]) => minutes === interval)?.[0];
         if (!intervalName) continue;
+        receivedValidMarketData = true;
         for (const listener of this.barListeners.get(this.barKey(symbol, intervalName)) ?? []) listener.onBar(bar);
       }
     }
+    if (receivedValidMarketData) this.setStatus('live');
   }
   async close(): Promise<void> {
     this.disposed = true;
