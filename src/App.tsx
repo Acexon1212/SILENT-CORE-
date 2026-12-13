@@ -376,16 +376,35 @@ export default function App() {
         for (let index = 0; index < universe.length; index += 2) {
           const batch = universe.slice(index, index + 2);
           const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market, provider }) => {
-            try {
-              const frames = ['4h', '1h', '15m', '5m'] as const;
-              const entries = await Promise.all(frames.map(async (timeframe) => {
-                const bars = await currentFeed.getBars({ symbol: scanSymbol, exchange: provider, interval: timeframe, countBack: 250, noCache: true });
-                return [timeframe, buildAnalysisSnapshot(bars)] as const;
-              }));
-              return { symbol: scanSymbol, market, provider, result: buildMultiTimeframeConfluence(Object.fromEntries(entries)), error: null };
-            } catch (error) {
-              return { symbol: scanSymbol, market, provider, result: null, error: error instanceof Error ? error.message : 'Provider history unavailable.' };
-            }
+            const frames = ['4h', '1h', '15m', '5m'] as const;
+            const outcomes = await Promise.all(frames.map(async (timeframe) => {
+              const controller = new AbortController();
+              const timeout = window.setTimeout(() => controller.abort(), 15000);
+              try {
+                const bars = await currentFeed.getBars({
+                  symbol: scanSymbol, exchange: provider, interval: timeframe,
+                  countBack: 250, noCache: true, signal: controller.signal,
+                });
+                if (!bars.length) throw new Error('Provider returned no candles.');
+                return { timeframe, snapshot: buildAnalysisSnapshot(bars), error: null as string | null };
+              } catch (error) {
+                const detail = controller.signal.aborted
+                  ? 'History request timed out after 15 seconds.'
+                  : error instanceof Error ? error.message : 'Provider history unavailable.';
+                return { timeframe, snapshot: null, error: detail };
+              } finally {
+                window.clearTimeout(timeout);
+              }
+            }));
+            const snapshots = Object.fromEntries(outcomes.flatMap(item =>
+              item.snapshot ? [[item.timeframe, item.snapshot]] : [],
+            ));
+            const errors = outcomes.filter(item => item.error).map(item => `${item.timeframe.toUpperCase()}: ${item.error}`);
+            return {
+              symbol: scanSymbol, market, provider,
+              result: buildMultiTimeframeConfluence(snapshots),
+              error: errors.length ? errors.join(' · ') : null,
+            };
           }));
           rows.push(...batchRows);
           if (!alive) return;
