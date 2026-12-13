@@ -18,6 +18,7 @@ const watchlistGroups = { ALL: watchlist, FX: ['EURUSD', 'GBPUSD', 'USDJPY'], ME
 type WatchlistGroup = keyof typeof watchlistGroups;
 type ScannerMarket = 'ALL' | 'FX' | 'METALS' | 'CRYPTO';
 type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
+type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 
 function formatMetric(value: unknown, digits = 5): string {
@@ -51,6 +52,7 @@ export default function App() {
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [scannerMarket, setScannerMarket] = useState<ScannerMarket>('ALL');
   const [scannerFilter, setScannerFilter] = useState<ScannerFilter>('ALL');
+  const [scannerTimeframe, setScannerTimeframe] = useState<ScannerTimeframe>('ALL');
   const [scannerUpdatedAt, setScannerUpdatedAt] = useState<number | null>(null);
   const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
 
@@ -493,7 +495,7 @@ export default function App() {
       <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{watchlist.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
       {scannerError && <p className="analysis-warning">{scannerError}</p>}
       <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
-        {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small></td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
+        {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))&&(scannerTimeframe==='ALL'||row.timeframes.some(frame=>frame.timeframe===scannerTimeframe&&frame.ready))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small></td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
       </tbody></table></div>
       {!scannerRows.length && <p className="analysis-muted">Waiting for the first provider scan…</p>}
       <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the seven configured symbols; no unverified instruments are added.</p>
