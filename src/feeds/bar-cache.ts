@@ -24,6 +24,12 @@ export class CandleCache {
   private database: Promise<IDBDatabase> | null = null;
   private readonly writesSinceTrim = new Map<string, number>();
 
+  close(): void {
+    void this.database?.then((db) => db.close()).catch(() => undefined);
+    this.database = null;
+    this.writesSinceTrim.clear();
+  }
+
   private open(): Promise<IDBDatabase> {
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable.'));
     if (this.database) return this.database;
