@@ -6,6 +6,7 @@ export interface BarRecoveryRange {
   countBack: number;
 }
 export interface BarRecoveryOptions {
+  symbol?: string;
   interval: string;
   fetchHistory: (range: BarRecoveryRange) => Promise<Bar[]>;
   onBar: (bar: Bar, meta?: LiveBarMeta, recovered?: boolean) => void;
