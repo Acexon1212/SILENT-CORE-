@@ -8,6 +8,7 @@ function scoreTimeframe(snapshot, timeframe) {
   }
   const t = snapshot.technical;
   const i = snapshot.institutional;
+  const recentWindow = ({ '4h': 48, '1h': 12, '15m': 4, '5m': 1.5 }[timeframe] ?? 12) * 60 * 60;
   let bullish = 0; let bearish = 0;
   const evidence = []; const conflicts = [];
   const add = (name, direction, points, detail) => {
