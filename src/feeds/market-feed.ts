@@ -4,6 +4,7 @@ import type {
 } from 'openalgo-charts';
 import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
 import { getKrakenQuote, KrakenFeed } from './kraken';
+import { CandleCache } from './bar-cache';
 
 export type MarketProviderId = 'BiQuote' | 'Kraken';
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
@@ -24,12 +25,33 @@ export function providerLabel(symbol: string): string {
 export class MultiProviderFeed implements DataFeed {
   private readonly biquote = new BiQuoteFeed();
   private readonly kraken = new KrakenFeed();
+  private readonly cache = new CandleCache();
+  private readonly lastCacheWrite = new Map<string, number>();
   private activeSymbol = 'EURUSD';
 
   setActiveSymbol(symbol: string): void { this.activeSymbol = symbol; }
 
   async getBars(request: BarsRequest): Promise<Bar[]> {
-    return this.provider(request.symbol).getBars(request);
+    const providerId = providerForSymbol(request.symbol);
+    const source = this.provider(request.symbol);
+    let liveBars: Bar[];
+    try {
+      liveBars = await source.getBars(request);
+      if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars).catch(() => undefined);
+    } catch (error) {
+      const cached = await this.readCache(providerId, request);
+      if (cached.length) return cached;
+      throw error;
+    }
+
+    const cached = await this.readCache(providerId, request);
+    const combined = new Map<number, Bar>();
+    for (const bar of cached) combined.set(bar.time, bar);
+    for (const bar of liveBars) combined.set(bar.time, bar);
+    return [...combined.values()].sort((a, b) => a.time - b.time)
+      .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
+        (request.to === undefined || bar.time <= request.to))
+      .slice(-Math.max(1, Math.min(request.countBack ?? 500, 12000)));
   }
 
   async searchSymbols(request: SymbolSearchRequest): Promise<SymbolMatch[]> {
@@ -46,7 +68,16 @@ export class MultiProviderFeed implements DataFeed {
     onBar: (bar: Bar, meta?: LiveBarMeta) => void,
     options?: BarSubscriptionOptions,
   ): UnsubscribeFn {
-    return this.provider(request.symbol).subscribeBars(request, onBar, options);
+    const providerId = providerForSymbol(request.symbol);
+    const seriesKey = [providerId, request.symbol.toUpperCase(), request.interval].join('|');
+    return this.provider(request.symbol).subscribeBars(request, (bar, meta) => {
+      const lastWrite = this.lastCacheWrite.get(seriesKey) ?? 0;
+      if (Date.now() - lastWrite >= 5000) {
+        this.lastCacheWrite.set(seriesKey, Date.now());
+        void this.cache.save(providerId, request.symbol, request.interval, [bar]).catch(() => undefined);
+      }
+      onBar(bar, meta);
+    }, options);
   }
 
   subscribeQuote(symbol: string, listener: (quote: Quote) => void): UnsubscribeFn {
@@ -62,7 +93,19 @@ export class MultiProviderFeed implements DataFeed {
   }
 
   async close(): Promise<void> {
+    this.lastCacheWrite.clear();
     await Promise.all([this.biquote.close(), this.kraken.close()]);
+  }
+
+  private async readCache(provider: MarketProviderId, request: BarsRequest): Promise<Bar[]> {
+    try {
+      return await this.cache.read(
+        provider, request.symbol, request.interval, request.from, request.to,
+        Math.min(request.countBack ?? 12000, 12000),
+      );
+    } catch {
+      return [];
+    }
   }
 
   private provider(symbol: string): BiQuoteFeed | KrakenFeed {
