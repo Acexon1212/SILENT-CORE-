@@ -3,7 +3,7 @@ import { PINE_MAX_BARS, validatePineIndicator } from './policy';
 
 type InputBar = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 type Request = { source: string; symbol: string; interval: string; bars: InputBar[] };
-type PlotSummary = { name: string; latestValue: number | null; points: number };
+type PlotSummary = { name: string; latestValue: number | null; points: number; values: Array<{time:number;value:number|null}> };
 type Response = { ok: true; symbol: string; interval: string; bars: number; plots: PlotSummary[]; alerts: number; warnings: string[] } |
   { ok: false; error: string };
 type WorkerScope = { onmessage: ((event: MessageEvent<Request>) => void) | null; postMessage(message: Response): void };
@@ -40,14 +40,14 @@ scope.onmessage = async (event) => {
         const value = point && typeof point === 'object' ? (point as { value?: unknown }).value : point;
         if (typeof value === 'number' && Number.isFinite(value)) { latestValue = value; break; }
       }
-      return { name, latestValue, points: points.length };
+      return { name, latestValue, points: points.length, values };
     });
     if (!plots.length) { scope.postMessage({ ok: false, error: 'The script ran but produced no plot() output.' }); return; }
     const alerts = Array.isArray(context.alerts) ? context.alerts.length : 0;
     const warnings = Array.isArray(context.warnings)
       ? context.warnings.map((warning: unknown) => typeof warning === 'string' ? warning : String((warning as { message?: unknown })?.message ?? 'Runtime warning')).slice(0, 20)
       : [];
-    scope.postMessage({ ok: true, symbol: request.symbol, interval: request.interval, bars: bars.length, plots, alerts, warnings });
+    const overlay = /\\boverlay\\s*=\\s*true/i.test(request.source);\n    scope.postMessage({ ok: true, symbol: request.symbol, interval: request.interval, bars: bars.length, plots, alerts, warnings, overlay });
   } catch (error) {
     scope.postMessage({ ok: false, error: error instanceof Error ? error.message : 'Pine runtime failed.' });
   }
