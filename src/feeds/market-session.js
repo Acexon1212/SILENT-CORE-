@@ -38,7 +38,7 @@ export function quoteFreshness(quote, nowMs = Date.now(), thresholdSeconds = 60)
   const session = marketSession(quote?.symbol, quote?.marketState, nowMs);
   if (session === 'CLOSED') return { state: 'CLOSED', stale: false, ageSeconds: age };
   const threshold = isCryptoSymbol(quote?.symbol) ? thresholdSeconds : Math.max(thresholdSeconds, 90);
-  return { state: session, stale: age > threshold, ageSeconds: age };
+  return { state: session, stale: quote?.stale === true || age > threshold, ageSeconds: age };
 }
 
 export function isExpectedForexClosure(symbol, timestampSeconds) {
