@@ -133,3 +133,62 @@ test('Kraken WebSocket reconnects on missed application heartbeats and restores 
     else globalThis.window = originalWindow;
   }
 });
+
+test('Kraken trade ticks continue a seeded candle without resetting its open or historical volume', async () => {
+  const originalWindow = globalThis.window;
+  const timers = new Map();
+  let nextTimer = 0;
+  globalThis.window = {
+    setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  try {
+    let socket;
+    const feed = new KrakenFeed(() => {
+      socket = new FakeSocket();
+      return socket;
+    });
+    const seed = {
+      time: 1_800_000_000,
+      open: 100,
+      high: 101,
+      low: 99,
+      close: 100.5,
+      volume: 10,
+    };
+    const updates = [];
+    const unsubscribe = feed.subscribeBars(
+      { symbol: 'BTCUSD', interval: '5m' },
+      (bar, meta) => updates.push({ bar, meta }),
+      { seedFrom: seed },
+    );
+    socket.open();
+    socket.onmessage?.({
+      data: JSON.stringify({
+        channel: 'trade',
+        type: 'update',
+        data: [{
+          symbol: 'BTC/USD',
+          timestamp: new Date((seed.time + 60) * 1000).toISOString(),
+          price: 102,
+          qty: 0.25,
+        }],
+      }),
+    });
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0].bar, {
+      time: seed.time,
+      open: 100,
+      high: 102,
+      low: 99,
+      close: 102,
+      volume: 10,
+    });
+    assert.equal(updates[0].meta?.provisional, false);
+    unsubscribe();
+    await feed.close();
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
