@@ -27,7 +27,7 @@ export class CandleCache {
   private open(): Promise<IDBDatabase> {
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable.'));
     if (this.database) return this.database;
-    this.database = new Promise((resolve, reject) => {
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result;
@@ -44,7 +44,8 @@ export class CandleCache {
       this.database = null;
       throw error;
     });
-    return this.database;
+    this.database = opening;
+    return opening;
   }
 
   async save(provider: string, symbol: string, interval: string, bars: Bar[]): Promise<void> {
