@@ -13,7 +13,7 @@ function fixture(count = 300) {
 test('backtest uses chronological development, validation and untouched test ranges',()=>{
  const result=runEmaCrossoverResearch(fixture(),config);
  assert.equal(result.totalBars,300);
- assert.equal(result.splits.development.bars,179);
+ assert.equal(result.splits.development.bars,180);
  assert.equal(result.splits.validation.bars,60);
  assert.equal(result.splits.test.bars,60);
  assert.ok(Number.isFinite(result.splits.test.netReturnPct));
