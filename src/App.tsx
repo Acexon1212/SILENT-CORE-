@@ -743,16 +743,36 @@ export default function App() {
       <div className="notice-panel"><strong>Current runtime boundaries</strong><p>Indicator scripts only · Pine v5/v6 syntax accepted by the runtime (v6 parity is incomplete) · 500-bar cap · 10-second worker deadline · external imports and request.* disabled · missing volume remains unavailable, not fabricated. Pine plots are drawn on the active chart; rerun after changing the symbol or timeframe. PineTS is independent software and is not affiliated with TradingView.</p></div>
       <p className="analysis-footnote">PineTS 0.13.1 is AGPL-3.0-only. Its licence is included in the repository. <a href="https://github.com/Acexon1212/SILENT-CORE-" target="_blank" rel="noreferrer">View SILENT CORE source</a> · <a href="https://github.com/LuxAlgo/PineTS" target="_blank" rel="noreferrer">PineTS upstream</a>. Review licence obligations before changing the project's distribution model.</p>
     </section>}
-    {activeWorkspace === 'research' && <section className="workspace-panel">
-      <div className="section-heading"><div><span className="eyebrow">MODEL DEVELOPMENT · VALIDATION</span><h1>Research Lab</h1></div><span className="muted">RESEARCH ONLY · NO EXECUTION</span></div>
-      <p className="workspace-copy">A controlled environment for evaluating strategies and adaptive models before any signal can influence the analysis engine.</p>
-      <div className="research-grid">
-        <article className="research-card"><span className="eyebrow">01 · DATA</span><h3>Market Intelligence</h3><p>Exchange candles, funding, open interest, liquidations and on-chain datasets where free access and licensing are verified.</p><span className="status-label">SOURCE REVIEW IN PROGRESS</span></article>
-        <article className="research-card"><span className="eyebrow">02 · STRATEGIES</span><h3>Backtest & Replay</h3><p>Historical replay, fees, spread, slippage, out-of-sample tests and walk-forward validation.</p><span className="status-label">PLANNED</span></article>
-        <article className="research-card"><span className="eyebrow">03 · MACHINE LEARNING</span><h3>Adaptive Models</h3><p>Feature engineering, scheduled retraining, model versioning, drift checks and prediction evaluation.</p><span className="status-label">RESEARCH DESIGN</span></article>
-        <article className="research-card"><span className="eyebrow">04 · PAPER VALIDATION</span><h3>Shadow & Paper Mode</h3><p>Record hypothetical predictions and compare them with subsequent market outcomes without placing orders.</p><span className="status-label">PLANNED</span></article>
+        {activeWorkspace === 'research' && <section className="workspace-panel">
+      <div className="section-heading"><div><span className="eyebrow">MODEL DEVELOPMENT · VALIDATION</span><h1>Research Lab</h1></div><span className="muted">LOCAL RESEARCH · READ ONLY</span></div>
+      <p className="workspace-copy">Run a cost-aware EMA crossover experiment on the active chart's real provider candles. No orders are placed. The final 20% of the loaded history is held out as the test segment.</p>
+      <div className="research-controls">
+        <label>FAST EMA<input type="number" min={2} max={199} value={researchConfig.fastLength} onChange={(event) => setResearchConfig((current) => ({...current,fastLength:Number(event.target.value)}))} /></label>
+        <label>SLOW EMA<input type="number" min={3} max={200} value={researchConfig.slowLength} onChange={(event) => setResearchConfig((current) => ({...current,slowLength:Number(event.target.value)}))} /></label>
+        <label>STARTING CAPITAL<input type="number" min={1} value={researchConfig.initialCapital} onChange={(event) => setResearchConfig((current) => ({...current,initialCapital:Number(event.target.value)}))} /></label>
+        <label>FEE · BPS / SIDE<input type="number" min={0} max={500} value={researchConfig.feeBps} onChange={(event) => setResearchConfig((current) => ({...current,feeBps:Number(event.target.value)}))} /></label>
+        <label>SPREAD · BPS ROUND TRIP<input type="number" min={0} max={500} value={researchConfig.spreadBps} onChange={(event) => setResearchConfig((current) => ({...current,spreadBps:Number(event.target.value)}))} /></label>
+        <label>SLIPPAGE · BPS / SIDE<input type="number" min={0} max={500} value={researchConfig.slippageBps} onChange={(event) => setResearchConfig((current) => ({...current,slippageBps:Number(event.target.value)}))} /></label>
       </div>
-      <div className="notice-panel"><strong>Promotion rule</strong><p>No model is promoted because it performs well on its training data. It must pass untouched out-of-sample data, realistic trading costs, walk-forward checks, drawdown limits and a shadow/paper observation period. Failed versions remain recorded.</p></div>
+      <div className="workspace-actions"><button disabled={researchBusy} onClick={() => void runResearchBacktest()}>{researchBusy ? 'LOADING PROVIDER DATA…' : 'RUN RESEARCH BACKTEST'}</button></div>
+      {researchError && <p className="analysis-warning">{researchError}</p>}
+      {researchRun && <div className="notice-panel">
+        <strong>RESULTS · {researchRun.symbol} · {researchRun.interval.toUpperCase()} · {researchRun.result.totalBars} REAL PROVIDER CANDLES</strong>
+        <div className="research-result-grid">{(['development','validation','test'] as const).map((name) => {
+          const metrics = researchRun.result.splits[name];
+          return <article className="research-result-card" key={name}>
+            <span className="eyebrow">{name.toUpperCase()} · {metrics.bars} BARS</span>
+            <b className="research-return">{formatMetric(metrics.netReturnPct,2)}%</b>
+            <span>Buy & hold: {formatMetric(metrics.buyHoldReturnPct,2)}%</span>
+            <span>Max drawdown: {formatMetric(metrics.maxDrawdownPct,2)}%</span>
+            <span>Trades: {metrics.trades} · Win rate: {metrics.winRate === null ? '—' : `${formatMetric(metrics.winRate,1)}%`}</span>
+            <span>Profit factor: {metrics.profitFactor === null ? '—' : formatMetric(metrics.profitFactor,2)}</span>
+          </article>;
+        })}</div>
+        <p>Chronological split: development 60% · validation 20% · final test 20%. The test segment is not used to tune parameters.</p>
+        <details><summary>Backtest assumptions and exclusions</summary><ul>{researchRun.result.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul></details>
+      </div>}
+      <div className="notice-panel"><strong>Research controls</strong><p>Long-only, unleveraged simulation · close signal, next-open fill · fixed user-entered costs · no funding, market impact, partial fills or taxes. Provider candle history may be limited; missing data is not fabricated. A good historical result is not proof of future performance.</p></div>
       <h2 className="subheading">Open-source projects under review</h2>
       <ul className="research-links"><li><a href="https://github.com/freqtrade/freqtrade" target="_blank" rel="noreferrer">Freqtrade + FreqAI</a> — adaptive supervised ML and dry-run framework.</li><li><a href="https://github.com/AI4Finance-Foundation/FinRL" target="_blank" rel="noreferrer">FinRL</a> — reinforcement-learning research framework.</li><li><a href="https://github.com/hummingbot/hummingbot" target="_blank" rel="noreferrer">Hummingbot</a> — modular crypto connectors and market-making framework; not our first choice for signal research.</li><li><a href="https://github.com/ccxt/ccxt" target="_blank" rel="noreferrer">CCXT</a> — exchange connector library, not a free market-data provider itself.</li><li><a href="https://github.com/ErcinDedeoglu/crypto-market-data" target="_blank" rel="noreferrer">Crypto Market Data</a> — attribution-required datasets, availability not guaranteed.</li></ul>
     </section>}
