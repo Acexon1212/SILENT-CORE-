@@ -34,13 +34,18 @@ scope.onmessage = async (event) => {
     const plotMap = context.plots && typeof context.plots === 'object' ? context.plots as Record<string, { data?: unknown[] }> : {};
     const plots = Object.entries(plotMap).map(([name, series]) => {
       const points = Array.isArray(series?.data) ? series.data : [];
+      const values = points.map((point, index) => {
+        const row = point && typeof point === 'object' ? point as { time?: unknown; value?: unknown } : { value: point };
+        const rawTime = typeof row.time === 'number' ? row.time : bars[index]?.time;
+        const time = typeof rawTime === 'number' ? Math.floor(rawTime > 10_000_000_000 ? rawTime / 1000 : rawTime) : Number.NaN;
+        const value = typeof row.value === 'number' && Number.isFinite(row.value) ? row.value : null;
+        return { time, value };
+      }).filter((point) => Number.isFinite(point.time));
       let latestValue: number | null = null;
-      for (let i = points.length - 1; i >= 0; i -= 1) {
-        const point = points[i];
-        const value = point && typeof point === 'object' ? (point as { value?: unknown }).value : point;
-        if (typeof value === 'number' && Number.isFinite(value)) { latestValue = value; break; }
+      for (let i = values.length - 1; i >= 0; i -= 1) {
+        if (values[i].value !== null) { latestValue = values[i].value; break; }
       }
-      return { name, latestValue, points: points.length, values };
+      return { name, latestValue, points: values.length, values };
     });
     if (!plots.length) { scope.postMessage({ ok: false, error: 'The script ran but produced no plot() output.' }); return; }
     const alerts = Array.isArray(context.alerts) ? context.alerts.length : 0;
