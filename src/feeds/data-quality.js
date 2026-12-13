@@ -39,6 +39,6 @@ export function sanitizeBars(input: unknown[], interval: string, nowMs = Date.no
   }
   const latestBarAgeSeconds = bars.length ? Math.max(0, Math.floor(nowMs/1000 - bars[bars.length-1].time)) : null;
   const quality: BarQualityReport['quality'] = !bars.length ? 'EMPTY' :
-    rejected > 0 || gaps > 0 ? (rejected + gaps > Math.max(3, bars.length * 0.1) ? 'POOR' : 'CHECK') : 'GOOD';
+    rejected > 0 || duplicates > 0 || gaps > 0 ? (rejected + duplicates + gaps > Math.max(3, bars.length * 0.1) ? 'POOR' : 'CHECK') : 'GOOD';
   return {bars, report:{received:input.length,accepted:bars.length,rejected,duplicates,gaps,latestBarAgeSeconds,intervalSeconds:step,quality}};
 }
