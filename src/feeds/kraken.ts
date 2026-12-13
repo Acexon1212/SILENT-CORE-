@@ -216,8 +216,8 @@ class KrakenRealtime {
       this.sentQuotes.clear();
       this.sentBars.clear();
       this.sentTrades.clear();
-      this.latestBars.clear();
-      this.authoritativeBars.clear();
+      // Keep any history seed (or last forming candle) installed before open.
+      // Clearing it here would make the first trade invent a fresh candle open.
       this.syncSubscriptions();
       // Kraken sends an application-level heartbeat about once per second
       // while subscribed. A socket can stay open after an OHLC subscribe ACK
