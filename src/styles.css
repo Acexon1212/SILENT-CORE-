@@ -72,3 +72,18 @@
   /* Let the chart itself become the app header in landscape. */
   .topbar { display:none !important; }
 }
+
+
+.indicator-readout{margin-top:14px;border:1px solid #273442;border-radius:7px;background:#0b121b;padding:15px}
+.readout-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.readout-heading h3{font-size:14px;margin:5px 0 0;color:#e1eaf3}
+.readout-status{font-size:9px;letter-spacing:1px;color:#8fd1b2;border:1px solid #315747;border-radius:4px;padding:6px 8px}
+.readout-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.readout-group{min-width:0;border:1px solid #202d3a;border-radius:5px;padding:12px}
+.readout-group>strong{font-size:9px;letter-spacing:1.2px;color:#8da1b6}
+.readout-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px;margin-top:11px}
+.readout-metrics span{display:flex;flex-direction:column;gap:4px;color:#7f91a4;font-size:9px}
+.readout-metrics b{color:#dbe6f0;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.analysis-footnote,.analysis-muted{font-size:9px;line-height:1.5;color:#718398;margin:12px 0 0}
+.analysis-warning{font-size:10px;line-height:1.5;color:#e2b56c}
+@media(max-width:700px){.indicator-readout{padding:11px}.readout-grid{grid-template-columns:1fr}.readout-metrics{gap:9px 10px}}
