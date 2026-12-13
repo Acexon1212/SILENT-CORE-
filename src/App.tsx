@@ -6,12 +6,17 @@ import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
+import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const watchlistGroups = { ALL: watchlist, FX: ['EURUSD', 'GBPUSD', 'USDJPY'], METALS: ['XAUUSD'], CRYPTO: ['BTCUSD', 'ETHUSD', 'SOLUSD'] } as const;
 type WatchlistGroup = keyof typeof watchlistGroups;
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
+
+function formatMetric(value: unknown, digits = 5): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—';
+}
 
 export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
@@ -27,6 +32,8 @@ export default function App() {
   const [storageInfo, setStorageInfo] = useState<{ usage?: number; quota?: number } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
+  const [analysis, setAnalysis] = useState<AnalysisSnapshot | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'pine' | 'research'>('terminal');
@@ -183,6 +190,27 @@ export default function App() {
 
   useEffect(() => {
     if (!symbol || !feed.current) return;
+    let alive = true;
+    const currentFeed = feed.current;
+    const refresh = async () => {
+      try {
+        const bars = await currentFeed.getBars({ symbol, interval, countBack: 250, noCache: true });
+        if (!alive) return;
+        setAnalysis(buildAnalysisSnapshot(bars));
+        setAnalysisError(null);
+      } catch (error) {
+        if (!alive) return;
+        setAnalysisError(error instanceof Error ? error.message : 'Indicator history unavailable.');
+      }
+    };
+    setAnalysis(null);
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 10_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [symbol, interval]);
+
+  useEffect(() => {
+    if (!symbol || !feed.current) return;
     const controller = new AbortController();
     let alive = true;
     const currentFeed = feed.current;
@@ -290,8 +318,42 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">ANALYSIS TOOLBOX</span><h2>Indicators</h2></div><span className="muted">Two categories · Shared chart</span></div>
       <div className="category-grid">
         <article className="category-card technical"><span className="category-icon">◫</span><div><h3>Technical Analysis</h3><p>Trend · Momentum · Volatility · Volume</p></div><button onClick={() => grid.current?.active().widget.openIndicatorPicker()}>OPEN STUDIES</button></article>
-        <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button disabled title="Institutional tools are planned, not implemented yet">IN DEVELOPMENT</button></article>
+        <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button onClick={() => document.getElementById('institutional-readout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>VIEW ANALYSIS</button></article>
       </div>
+      <section className="indicator-readout" aria-live="polite">
+        <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
+        {analysisError && <p className="analysis-warning">Analysis refresh failed: {analysisError}. Last successful values are not treated as current.</p>}
+        {!analysis && !analysisError && <p className="analysis-muted">Loading up to 250 verified candles for {symbol} · {interval}…</p>}
+        {analysis && <div className="readout-grid">
+          <div className="readout-group"><strong>TECHNICAL</strong>
+            <div className="readout-metrics">
+              <span>EMA 20 <b>{formatMetric(analysis.technical?.ema20)}</b></span>
+              <span>EMA 50 <b>{formatMetric(analysis.technical?.ema50)}</b></span>
+              <span>RSI 14 <b>{formatMetric(analysis.technical?.rsi14, 2)}</b></span>
+              <span>MACD <b>{formatMetric(analysis.technical?.macd, 5)}</b></span>
+              <span>ATR 14 <b>{formatMetric(analysis.technical?.atr14, 5)}</b></span>
+              <span>VWAP* <b>{formatMetric(analysis.technical?.vwap, 5)}</b></span>
+              <span>OBV* <b>{formatMetric(analysis.technical?.obv, 2)}</b></span>
+              <span>CCI <b>{formatMetric(analysis.technical?.cci, 2)}</b></span>
+              <span>MFI* <b>{formatMetric(analysis.technical?.mfi, 2)}</b></span>
+            </div>
+          </div>
+          <div className="readout-group" id="institutional-readout"><strong>INSTITUTIONAL · CONFIRMED EVENTS</strong>
+            <div className="readout-metrics">
+              <span>Structure bias <b>{analysis.institutional?.structure.bias.toUpperCase() ?? '—'}</b></span>
+              <span>Latest structure <b>{analysis.institutional?.structure.latest ? analysis.institutional.structure.latest.type+' '+analysis.institutional.structure.latest.direction : 'NONE'}</b></span>
+              <span>FVG zones <b>{analysis.institutional?.fairValueGaps.length ?? 0}</b></span>
+              <span>Active FVG <b>{analysis.institutional?.fairValueGaps.filter((x) => !x.mitigated).length ?? 0}</b></span>
+              <span>Order blocks <b>{analysis.institutional?.orderBlocks.length ?? 0}</b></span>
+              <span>Active blocks <b>{analysis.institutional?.orderBlocks.filter((x) => !x.mitigated).length ?? 0}</b></span>
+              <span>Equal highs/lows <b>{analysis.institutional?.equalLevels.length ?? 0}</b></span>
+              <span>Liquidity sweeps <b>{analysis.institutional?.liquiditySweeps.length ?? 0}</b></span>
+              <span>Range position <b>{analysis.institutional?.premiumDiscount?.zone.toUpperCase() ?? '—'}</b></span>
+            </div>
+          </div>
+        </div>}
+        <p className="analysis-footnote">* VWAP, OBV and MFI require provider volume. If volume is missing or unreliable, these readings are incomplete. Pivot-based structure confirms only after its right-side bars close. Metrics refresh from provider history every 10 seconds; this panel does not place trades.</p>
+      </section>
     </section>
     </section>
     {activeWorkspace === 'pine' && <section className="workspace-panel">
