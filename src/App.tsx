@@ -667,13 +667,25 @@ export default function App() {
       <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the selected maximum of 12 instruments. BiQuote catalogue entries are candidates, not proof that every timeframe has usable history; unsupported or unavailable histories remain DATA ERROR / WAIT.</p>
     </section>}
 
-    {activeWorkspace === 'pine' && <section className="workspace-panel">
-      <div className="section-heading"><div><span className="eyebrow">PINE-COMPATIBLE SCRIPTING</span><h1>Pine Lab</h1></div><span className="muted">ENGINE INTEGRATION IN PROGRESS</span></div>
-      <p className="workspace-copy">Write or paste Pine Script source here. The selected market feed will supply candles when the PineTS runtime adapter is connected. This editor preview does not execute scripts yet.</p>
+        {activeWorkspace === 'pine' && <section className="workspace-panel">
+      <div className="section-heading"><div><span className="eyebrow">PINE SCRIPT-COMPATIBLE RUNTIME</span><h1>Pine Lab</h1></div><span className="muted">{pineStatus}</span></div>
+      <p className="workspace-copy">Run a supported indicator against the active chart's current BiQuote candles. Results are computed locally in a disposable worker. Chart overlays, inputs and live recalculation are the next integration stage.</p>
       <label className="editor-label" htmlFor="pine-source">SCRIPT SOURCE</label>
       <textarea id="pine-source" className="pine-editor" spellCheck={false} value={pineDraft} onChange={(event) => setPineDraft(event.target.value)} />
-      <div className="workspace-actions"><button disabled title="Execution is enabled after the PineTS runtime and chart adapter pass compatibility tests">RUN SCRIPT · COMING NEXT</button><button onClick={() => setPineDraft('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")')}>RESET EXAMPLE</button></div>
-      <div className="notice-panel"><strong>Compatibility and safety gate</strong><p>PineTS is the selected candidate, not TradingView's official runtime. Pine v6 coverage is not complete. Scripts will run in an isolated worker with time and resource limits. Strategy scripts remain simulation-only.</p></div>
+      <div className="workspace-actions">
+        <button disabled={pineStatus === 'LOADING DATA' || pineStatus === 'RUNNING'} onClick={() => void runPineScript()}>RUN INDICATOR</button>
+        <button disabled={pineStatus !== 'RUNNING'} onClick={stopPineScript}>STOP</button>
+        <button onClick={() => { setPineDraft('//@version=6\\nindicator("My SILENT CORE script")\\nplot(ta.ema(close, 20), "EMA 20")'); setPineResult(null); setPineError(null); setPineStatus('IDLE'); }}>RESET EXAMPLE</button>
+      </div>
+      {pineError && <p className="analysis-warning">{pineError}</p>}
+      {pineResult && <div className="notice-panel">
+        <strong>COMPUTED PLOT OUTPUTS · {pineResult.symbol} · {pineResult.interval.toUpperCase()}</strong>
+        <p>{pineResult.bars} provider candles processed. {pineResult.alerts} alert event(s) captured locally; no notifications or orders were sent.</p>
+        <div className="readout-metrics">{pineResult.plots.map((plot) => <span key={plot.name}>{plot.name} <b>{plot.latestValue === null ? '—' : plot.latestValue.toLocaleString(undefined,{maximumFractionDigits:8})}</b></span>)}</div>
+        {pineResult.warnings.length > 0 && <p className="analysis-warning">{pineResult.warnings.join(' · ')}</p>}
+      </div>}
+      <div className="notice-panel"><strong>Current runtime boundaries</strong><p>Indicator scripts only · Pine v5/v6 syntax accepted by the runtime (v6 parity is incomplete) · 500-bar cap · 10-second worker deadline · external imports and request.security() disabled · missing volume remains unavailable, not fabricated. Outputs are not drawn on the chart yet. PineTS is independent software and is not affiliated with TradingView.</p></div>
+      <p className="analysis-footnote">PineTS 0.13.1 is AGPL-3.0-only. Its licence is included in the repository. SILENT CORE source is public; review the licence obligations before changing the project's distribution model.</p>
     </section>}
     {activeWorkspace === 'research' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">MODEL DEVELOPMENT · VALIDATION</span><h1>Research Lab</h1></div><span className="muted">RESEARCH ONLY · NO EXECUTION</span></div>
