@@ -10,7 +10,7 @@ const INTERVAL_SECONDS = {
  * historical endpoint. It never manufactures candles: only validated provider
  * candles are emitted.
  */
-export function createBarRecovery({ interval, fetchHistory, onBar, onError = () => {}, maxBackfillBars = 720 }) {
+export function createBarRecovery({ symbol, interval, fetchHistory, onBar, onError = () => {}, maxBackfillBars = 720 }) {
   const step = INTERVAL_SECONDS[interval] ?? null;
   let lastTime = null;
   let closed = false;
@@ -26,7 +26,7 @@ export function createBarRecovery({ interval, fetchHistory, onBar, onError = () 
     if (closed || !step || !Number.isFinite(from) || !Number.isFinite(to) || to < from) return [];
     const countBack = Math.min(Math.max(Math.floor((to - from) / step) + 1, 1), maxBackfillBars);
     const raw = await fetchHistory({ from, to, countBack });
-    const { bars } = sanitizeBars(raw, interval);
+    const { bars } = sanitizeBars(raw, interval, Date.now(), { symbol });
     return bars.filter((bar) => bar.time >= from && bar.time <= to);
   };
 
