@@ -30,7 +30,7 @@ export function donchian(bars:OHLCVBar[],period?:number):Array<{upper:number;low
 export function keltner(bars:OHLCVBar[],period?:number,multiplier?:number):{middle:Array<number|null>;upper:Array<number|null>;lower:Array<number|null>};
 export function ichimoku(bars:OHLCVBar[],conversion?:number,base?:number,span?:number):{tenkan:Array<number|null>;kijun:Array<number|null>;senkouA:Array<number|null>;senkouB:Array<number|null>;chikou:number[]};
 export function detectPivots(bars:OHLCVBar[],left?:number,right?:number):{highs:Pivot[];lows:Pivot[]};
-export function detectStructure(bars:OHLCVBar[],options?:Record<string,number>):AnalysisSnapshot['institutional']['structure'];
+export function detectStructure(bars:OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['structure'];
 export function detectFairValueGaps(bars:OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['fairValueGaps'];
 export function detectEqualLevels(pivots:{highs:Pivot[];lows:Pivot[]},options?:{threshold?:number;lookback?:number}):NonNullable<AnalysisSnapshot['institutional']>['equalLevels'];
 export function detectOrderBlocks(bars:OHLCVBar[],structure:NonNullable<AnalysisSnapshot['institutional']>['structure'],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['orderBlocks'];
