@@ -10,7 +10,7 @@ Use a provider-per-market design. Do not merge unlike instruments into one synth
 |---|---|---|---|---|
 | FX pairs | BiQuote | Broker/dealer FX quotes and OHLC | No key documented | Selected for integration; runtime reachability still needs device testing |
 | Metals and index CFDs | BiQuote | Indicative CFD quotes and OHLC | No key documented | Selected for integration; not exchange benchmarks |
-| Crypto spot | Kraken public API | Exchange-native spot ticker, trades and OHLC | No key for public market data | Selected for integration |
+| Crypto spot | BiQuote | Provider-listed quotes and OHLC where available | No key documented | Candidate instruments; verify each symbol and timeframe |
 | Multi-exchange crypto aggregation | mouradski/price-aggregator-server | Normalised exchange tickers over WebSocket | Self-hosted | Research candidate only; not a candle/history provider |
 | Multi-exchange REST adapter | CCXT | Unified public exchange APIs incl. OHLCV | No key for public endpoints | Library candidate; not a market-data service by itself |
 
@@ -29,27 +29,12 @@ References:
 - https://api.biquote.io/terms.html
 - https://biquote.io/swagger/index.html
 
-## Kraken
-
-- Kraken documents public unauthenticated market-data REST and WebSocket endpoints.
-- WebSocket v2 ticker delivers best bid/ask, last price, timestamp and 24-hour fields.
-- WebSocket v2 OHLC provides snapshot and trade-event updates for intervals 1, 5, 15, 30, 60, 240, 1440, 10080 and 21600 minutes.
-- REST OHLC supports 1, 5, 15, 30, 60, 240, 1440, 10080 and 21600-minute intervals. It returns up to 720 recent entries only; the last array entry is the current uncommitted candle.
-- Exchange volume is available for Kraken spot candles. This must not be treated as global crypto volume.
-- Keep source exchange and pair identity on every bar/quote. Never blend Kraken candles into BiQuote candles for the same instrument without an explicit source-change marker.
-
-References:
-- https://docs.kraken.com/api-reference/market-data/get-ohlc-data
-- https://docs.kraken.com/exchange/api-reference/spot-websocket-v2/ohlc
-- https://docs.kraken.com/exchange/api-reference/spot-websocket-v2/ticker
-- https://support.kraken.com/articles/360022326871-kraken-websocket-api-frequently-asked-questions
-
 ## GitHub projects reviewed
 
 ### mouradski/price-aggregator-server
 - MIT-licensed Go service.
 - README describes WebSocket-first ticker aggregation from 80+ crypto exchanges, with REST seeding/fallback and a normalised ticker WebSocket.
-- Requires a self-hosted service. README describes ticker outputs rather than historical OHLC candles. Useful future cross-exchange quote context; not a replacement for Kraken candle history.
+- Requires a self-hosted service. README describes ticker outputs rather than historical OHLC candles. Useful future cross-exchange quote context; not a complete historical candle archive.
 - Repository: https://github.com/mouradski/price-aggregator-server
 
 ### ccxt/ccxt
@@ -64,9 +49,9 @@ References:
 
 ## Routing policy
 
-1. FX, metals and index CFDs route to BiQuote.
-2. Supported crypto spot pairs route to Kraken.
-3. Unknown/unverified symbols do not silently fall through to another provider.
+1. All supported instruments route to BiQuote.
+2. Crypto instruments are enabled only when BiQuote returns valid quotes and OHLC for the required intervals.
+3. Unknown/unverified symbols are not assumed to be supported; failed histories remain DATA ERROR / WAIT.
 4. Each quote/bar carries provider, market type, timestamp/age, and whether the candle is provisional or closed.
 5. A provider outage produces stale/error status; it must never reuse a different provider's price without showing the source change.
 6. Maintain a provider capability matrix: instruments, intervals, history depth, live stream, bid/ask, volume type, rate limits and licence terms.
