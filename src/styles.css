@@ -175,3 +175,8 @@
 .research-ledger th:first-child,.research-ledger td:first-child,.research-ledger th:last-child,.research-ledger td:last-child{text-align:left}
 .research-ledger th{color:#8093a8;font-size:9px;letter-spacing:.08em}
 .research-ledger td{color:#c4d0dd}
+
+.research-drawdown polyline{stroke:#d18d8d}
+.research-walkforward{margin-top:18px;padding:14px;border:1px solid #2b3b4e;border-radius:8px;background:#0b1420}
+.research-walkforward>strong{font-size:10px;letter-spacing:.1em;color:#9aabba}
+.research-walkforward>p{font-size:11px;line-height:1.55;color:#8798aa}
