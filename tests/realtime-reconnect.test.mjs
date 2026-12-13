@@ -6,7 +6,7 @@ import { KrakenFeed } from '../src/feeds/kraken.ts';
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 class FakeHubConnection {
-  state = 0;
+  state = 'Disconnected';
   calls = [];
   handlers = new Map();
   reconnecting = [];
@@ -16,11 +16,11 @@ class FakeHubConnection {
   onreconnecting(callback) { this.reconnecting.push(callback); }
   onreconnected(callback) { this.reconnected.push(callback); }
   onclose(callback) { this.closed.push(callback); }
-  async start() { this.state = 1; }
-  async stop() { this.state = 0; }
+  async start() { this.state = 'Connected'; }
+  async stop() { this.state = 'Disconnected'; }
   async invoke(...args) { this.calls.push(args); }
   async triggerReconnecting() {
-    this.state = 3;
+    this.state = 'Reconnecting';
     for (const callback of this.reconnecting) callback(new Error('test disconnect'));
   }
   async triggerReconnected() {
