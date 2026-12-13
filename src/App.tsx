@@ -8,7 +8,7 @@ import type { BarQualityReport } from './feeds/data-quality.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
-type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'ERROR';
+type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 
 export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
@@ -118,7 +118,7 @@ export default function App() {
       setQuote(nextQuote);
       const freshness = quoteFreshness(nextQuote);
       if (freshness.stale || freshness.state === 'CLOSED') {
-        setFeedState('STALE');
+        setFeedState(freshness.state === 'CLOSED' ? 'CLOSED' : 'STALE');
         setMessage(freshness.state === 'CLOSED'
           ? `Market closed — last known quote is ${nextQuote.quoteAgeSeconds}s old.`
           : freshness.state === 'UNKNOWN'
