@@ -141,6 +141,7 @@ class KrakenRealtime {
   private readonly sentBars = new Set<string>();
   private readonly sentTrades = new Set<string>();
   private readonly latestBars = new Map<string, Bar>();
+  private readonly authoritativeBars = new Set<string>();
   private reconnectTimer: number | null = null;
   private retryDelay = 1000;
   private disposed = false;
@@ -209,6 +210,7 @@ class KrakenRealtime {
       this.sentBars.clear();
       this.sentTrades.clear();
       this.latestBars.clear();
+      this.authoritativeBars.clear();
       this.syncSubscriptions();
       for (const listeners of this.barListeners.values()) for (const listener of listeners) listener.onResync?.();
     };
@@ -266,6 +268,7 @@ class KrakenRealtime {
       this.send({ method: 'unsubscribe', params: { channel: 'ohlc', symbol: [symbol], interval: Number(interval) } });
       this.sentBars.delete(value);
       this.latestBars.delete(value);
+      this.authoritativeBars.delete(value);
     }
 
     // Kraken OHLC is trade-triggered. Subscribe to executions too, so each
@@ -308,20 +311,21 @@ class KrakenRealtime {
           const previous = this.latestBars.get(subscriptionKey);
           if (previous && bucket < previous.time) continue;
           const sameBucket = previous?.time === bucket;
+          if (!sameBucket) this.authoritativeBars.delete(subscriptionKey);
           const bar: Bar = sameBucket && previous
             ? {
                 time: bucket, open: previous.open,
                 high: Math.max(previous.high, trade.price),
                 low: Math.min(previous.low, trade.price),
                 close: trade.price,
-                volume: (previous.volume ?? 0) + trade.quantity,
+                ...(previous.volume === undefined ? {} : { volume: previous.volume }),
               }
             : {
                 time: bucket, open: trade.price, high: trade.price,
                 low: trade.price, close: trade.price, volume: trade.quantity,
               };
           this.latestBars.set(subscriptionKey, bar);
-          for (const listener of listeners) listener.onBar(bar, { provisional: !sameBucket });
+          for (const listener of listeners) listener.onBar(bar, { provisional: !this.authoritativeBars.has(subscriptionKey) });
         }
       }
     } else if (frame.channel === 'ticker') {
@@ -345,7 +349,10 @@ class KrakenRealtime {
         receivedValidMarketData = true;
         const subscriptionKey = this.barKey(symbol, intervalName);
         const previous = this.latestBars.get(subscriptionKey);
-        if (!previous || bar.time >= previous.time) this.latestBars.set(subscriptionKey, bar);
+        if (!previous || bar.time >= previous.time) {
+          this.latestBars.set(subscriptionKey, bar);
+          this.authoritativeBars.add(subscriptionKey);
+        }
         for (const listener of this.barListeners.get(subscriptionKey) ?? []) listener.onBar(bar);
       }
     }
@@ -362,6 +369,7 @@ class KrakenRealtime {
     this.sentBars.clear();
     this.sentTrades.clear();
     this.latestBars.clear();
+    this.authoritativeBars.clear();
     this.socket?.close(1000, 'SILENT CORE feed closed');
     this.socket = null;
     this.setStatus('disconnected');
