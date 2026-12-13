@@ -10,11 +10,14 @@ import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
+import { rankMarketScanRows, type MarketScanRow } from './analysis/market-scanner.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const watchlistGroups = { ALL: watchlist, FX: ['EURUSD', 'GBPUSD', 'USDJPY'], METALS: ['XAUUSD'], CRYPTO: ['BTCUSD', 'ETHUSD', 'SOLUSD'] } as const;
 type WatchlistGroup = keyof typeof watchlistGroups;
+type ScannerMarket = 'ALL' | 'FX' | 'METALS' | 'CRYPTO';
+type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 
 function formatMetric(value: unknown, digits = 5): string {
@@ -41,8 +44,14 @@ export default function App() {
   const [confluenceError, setConfluenceError] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'pine' | 'research'>('terminal');
+  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'pine' | 'research'>('terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
+  const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
+  const [scannerBusy, setScannerBusy] = useState(false);
+  const [scannerError, setScannerError] = useState<string | null>(null);
+  const [scannerMarket, setScannerMarket] = useState<ScannerMarket>('ALL');
+  const [scannerFilter, setScannerFilter] = useState<ScannerFilter>('ALL');
+  const [scannerUpdatedAt, setScannerUpdatedAt] = useState<number | null>(null);
   const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
 
   useEffect(() => {
@@ -287,6 +296,47 @@ export default function App() {
     return () => { alive = false; controller.abort(); unsubscribe(); };
   }, [symbol]);
 
+
+  useEffect(() => {
+    if (!feed.current) return;
+    let alive = true;
+    let running = false;
+    const currentFeed = feed.current;
+    const universe = Object.entries(watchlistGroups).flatMap(([market, symbols]) =>
+      symbols.map((item) => ({ symbol: item, market: market as ScannerMarket })));
+    const scan = async () => {
+      if (running) return;
+      running = true; setScannerBusy(true); setScannerError(null);
+      try {
+        const rows: MarketScanRow[] = [];
+        for (let index = 0; index < universe.length; index += 2) {
+          const batch = universe.slice(index, index + 2);
+          const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market }) => {
+            try {
+              const frames = ['4h', '1h', '15m', '5m'] as const;
+              const entries = await Promise.all(frames.map(async (timeframe) => {
+                const bars = await currentFeed.getBars({ symbol: scanSymbol, exchange: providerForSymbol(scanSymbol), interval: timeframe, countBack: 250, noCache: true });
+                return [timeframe, buildAnalysisSnapshot(bars)] as const;
+              }));
+              return { symbol: scanSymbol, market, result: buildMultiTimeframeConfluence(Object.fromEntries(entries)), error: null };
+            } catch (error) {
+              return { symbol: scanSymbol, market, result: null, error: error instanceof Error ? error.message : 'Provider history unavailable.' };
+            }
+          }));
+          rows.push(...batchRows);
+          if (!alive) return;
+          setScannerRows(rankMarketScanRows(rows));
+        }
+        if (alive) { setScannerRows(rankMarketScanRows(rows)); setScannerUpdatedAt(Date.now()); }
+      } catch (error) {
+        if (alive) setScannerError(error instanceof Error ? error.message : 'Market scan failed.');
+      } finally { running = false; if (alive) setScannerBusy(false); }
+    };
+    void scan();
+    const timer = window.setInterval(() => { void scan(); }, 60_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
+
   function chooseSymbol(nextSymbol: string) {
     setDataQuality(null);
     feed.current?.setActiveSymbol(nextSymbol);
@@ -310,6 +360,7 @@ export default function App() {
     <nav className="workspace-nav" aria-label="Workspaces">
       <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => setActiveWorkspace('terminal')}>MARKET TERMINAL</button>
       <button className={activeWorkspace === 'analysis' ? 'active' : ''} onClick={() => setActiveWorkspace('analysis')}>LIVE ANALYSIS</button>
+      <button className={activeWorkspace === 'scanner' ? 'active' : ''} onClick={() => setActiveWorkspace('scanner')}>MARKET SCANNER</button>
       <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
       <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
     </nav>
@@ -429,6 +480,23 @@ export default function App() {
         <p className="analysis-footnote">* VWAP, OBV and MFI require provider volume. If volume is missing or unreliable, these readings are incomplete. Pivot-based structure confirms only after its right-side bars close. Metrics refresh from provider history every 10 seconds; this panel does not place trades.</p>
       </section>
     </section>}
+
+    {activeWorkspace === 'scanner' && <section className="workspace-panel scanner-workspace">
+      <div className="section-heading"><div><span className="eyebrow">CHECKPOINT 8 · MULTI-MARKET DISCOVERY</span><h1>Market Scanner</h1></div><span className="muted">{scannerBusy ? 'SCANNING' : 'READ ONLY'}</span></div>
+      <p className="workspace-copy">Scanning the configured universe using independent 4H, 1H, 15M and 5M histories. Only fully aligned confluence is ranked as a developing setup.</p>
+      <div className="scanner-controls">
+        <div className="scanner-control-group" aria-label="Market filter">{(['ALL','FX','METALS','CRYPTO'] as ScannerMarket[]).map((value) => <button key={value} className={scannerMarket === value ? 'active' : ''} onClick={() => setScannerMarket(value)}>{value}</button>)}</div>
+        <div className="scanner-control-group" aria-label="Signal filter">{(['ALL','ALIGNED','WAIT','BULLISH','BEARISH'] as ScannerFilter[]).map((value) => <button key={value} className={scannerFilter === value ? 'active' : ''} onClick={() => setScannerFilter(value)}>{value}</button>)}</div>
+      </div>
+      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{watchlist.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => { setScannerUpdatedAt(null); setScannerError('Manual refresh is performed by the next scheduled scan.'); }}>SCAN NOW</button></div>
+      {scannerError && <p className="analysis-warning">{scannerError}</p>}
+      <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
+        {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small></td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
+      </tbody></table></div>
+      {!scannerRows.length && <p className="analysis-muted">Waiting for the first provider scan…</p>}
+      <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the seven configured symbols; no unverified instruments are added.</p>
+    </section>}
+
     {activeWorkspace === 'pine' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">PINE-COMPATIBLE SCRIPTING</span><h1>Pine Lab</h1></div><span className="muted">ENGINE INTEGRATION IN PROGRESS</span></div>
       <p className="workspace-copy">Write or paste Pine Script source here. The selected market feed will supply candles when the PineTS runtime adapter is connected. This editor preview does not execute scripts yet.</p>
