@@ -53,3 +53,17 @@ test('snapshot exposes advanced institutional event collections',()=>{
   assert.ok(Array.isArray(result.institutional.sessions));
   assert.ok(Array.isArray(result.institutional.previousWeekLevels));
 });
+
+test('balanced price range requires opposing gaps and marks mitigation only on a zone return',()=>{
+  const sample=[
+    {time:0,open:10,high:11,low:9,close:10},
+    {time:60,open:10,high:12,low:10,close:11},
+    {time:120,open:14,high:15,low:13,close:14},
+    {time:180,open:13,high:14,low:12.5,close:13},
+    {time:240,open:11,high:12,low:10,close:11},
+    {time:300,open:11.5,high:12.5,low:11,close:12.2},
+  ];
+  const ranges=detectBalancedPriceRanges(sample);
+  assert.ok(ranges.length>0);assert.equal(ranges[0].low,12);assert.equal(ranges[0].high,13);
+  assert.equal(ranges[0].mitigated,true);
+});
