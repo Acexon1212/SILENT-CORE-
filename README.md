@@ -5,8 +5,7 @@ Free-first, installable, read-only market analysis terminal.
 ## Stack
 - React + TypeScript + Vite
 - OpenAlgo Charts 2.7.5
-- BiQuote REST + SignalR for FX, metals and index CFD instruments
-- Kraken public REST + WebSocket v2 for the currently supported crypto spot pairs
+- BiQuote REST + SignalR as the sole configured market-data provider for supported instruments
 - Provider-scoped IndexedDB candle cache
 - PWA manifest, app icons and offline same-origin app-shell caching
 
@@ -25,9 +24,7 @@ npm run dev
 - Mobile-first terminal layout and responsive watchlist/timeframe controls.
 - OpenAlgo chart widget with built-in indicator catalogue.
 - A market router chooses a provider by instrument class; it does not silently mix provider candles.
-- FX, metals and index CFDs route to BiQuote.
-- BTCUSD, ETHUSD and SOLUSD route to Kraken Spot; this initial list is deliberately explicit and limited.
-- Kraken uses public REST OHLC/ticker snapshots and public WebSocket v2 ticker/OHLC channels.
+- All symbols route through BiQuote. Crypto instruments are included only when they appear in the provider catalogue and return valid history; catalogue presence alone is not proof of feed availability.
 - Candle history is stored in IndexedDB by provider, symbol and timeframe; each series is capped at 12,000 bars.
 - Cached candles can be used when the selected provider's history request fails. As history is collected, the cache can extend beyond the provider's rolling REST window.
 - Symbol search uses whichever provider search endpoint is available instead of failing when one provider is down.
