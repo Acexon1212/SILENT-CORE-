@@ -477,9 +477,42 @@ export class KrakenFeed implements DataFeed {
     onBar: (bar: Bar, meta?: LiveBarMeta) => void,
     options?: BarSubscriptionOptions,
   ): UnsubscribeFn {
-    return this.realtime.subscribeBars(request.symbol, request.interval, {
-      onBar, onResync: options?.onResync, seedFrom: options?.seedFrom,
+    let lastStreamUpdateAt = Date.now() - 10_000;
+    let pollInFlight = false;
+    let stopped = false;
+    const stopRealtime = this.realtime.subscribeBars(request.symbol, request.interval, {
+      onBar: (bar, meta) => {
+        lastStreamUpdateAt = Date.now();
+        onBar(bar, meta);
+      },
+      onResync: options?.onResync,
+      seedFrom: options?.seedFrom,
     });
+
+    // WebSocket is the low-latency path. If it stays connected but stops
+    // delivering candle updates, poll Kraken's authoritative OHLC endpoint.
+    // This is real exchange OHLC, not a quote-derived or animated candle.
+    const pollTimer = window.setInterval(() => {
+      if (stopped || pollInFlight || Date.now() - lastStreamUpdateAt < 7_000) return;
+      pollInFlight = true;
+      void this.getBars({ ...request, countBack: 2, noCache: true })
+        .then((bars) => {
+          if (stopped || !bars.length) return;
+          const latest = bars[bars.length - 1]!;
+          lastStreamUpdateAt = Date.now();
+          onBar(latest);
+        })
+        .catch((error: unknown) => {
+          console.warn(`[SILENT CORE] Kraken OHLC fallback poll failed for ${request.symbol} ${request.interval}:`, error);
+        })
+        .finally(() => { pollInFlight = false; });
+    }, 5_000);
+
+    return () => {
+      stopped = true;
+      window.clearInterval(pollTimer);
+      stopRealtime();
+    };
   }
   subscribeQuote(symbol: string, listener: QuoteListener): UnsubscribeFn {
     return this.realtime.subscribeQuote(symbol, listener);
