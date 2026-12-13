@@ -69,17 +69,21 @@ export default function App() {
     // viewport side remains small after rotation, while touch tablets retain the grid.
     const phoneSizedTouch = window.matchMedia('(pointer: coarse)').matches &&
       Math.min(window.innerWidth, window.innerHeight) < 600;
+    const defaultStudyPaneWeight = phoneSizedTouch ? 0.55 : 0.42;
     const desk = createChartGrid(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
       theme: 'dark', mobile: 'always', persist: 'silent-core-desk', intervals,
       workspaces, fullscreen: true, timezone: 'Africa/Lagos', zoomAnchor: 'right',
       lookbackBars: 250, typingNavigation: true, indicators: true,
-      preset: '1x2', presets: ['1x1', '1x2', '2x1', '2x2'],
+      // A phone starts with one readable chart; the grid toolbar still offers
+      // every multi-chart preset, including 1x2 and 2x2.
+      preset: phoneSizedTouch ? '1x1' : '1x2', presets: ['1x1', '1x2', '2x1', '2x2'],
       compactWidth: phoneSizedTouch ? 960 : 640, toolbar: true, links: { crosshair: true, viewport: true },
     });
     grid.current = desk;
     let disposed = false;
     const cellSubscriptions = new Map<string, Array<() => void>>();
+    const paneWeightsInitialized = new Set<string>();
     const syncActiveCell = () => {
       const active = desk.active();
       const activeSymbol = active.widget.symbol();
@@ -95,7 +99,26 @@ export default function App() {
       for (const stops of cellSubscriptions.values()) stops.forEach((stop) => stop());
       cellSubscriptions.clear();
       for (const cell of desk.cells()) {
+        const chart = cell.widget.chart;
+        const setReadableStudyPaneWeight = ({ paneIndex }: { paneIndex: number }) => {
+          if (paneIndex === chart.primaryPaneIndex()) return;
+          if (Math.abs(chart.paneWeight(paneIndex) - 0.32) < 0.001) {
+            chart.setPaneWeight(paneIndex, defaultStudyPaneWeight);
+          }
+        };
+        // Enlarge only engine-default study panes. User-adjusted weights remain untouched.
+        if (!paneWeightsInitialized.has(cell.id)) {
+          const state = chart.getState();
+          const primaryPane = state.primaryPane ?? 0;
+          state.panes?.forEach((pane, paneIndex) => {
+            if (paneIndex !== primaryPane && Math.abs(pane.weight - 0.32) < 0.001) {
+              chart.setPaneWeight(paneIndex, defaultStudyPaneWeight);
+            }
+          });
+          paneWeightsInitialized.add(cell.id);
+        }
         const stops = [
+          chart.on('paneAdded', setReadableStudyPaneWeight),
           cell.widget.on('symbol', (event) => {
             if (desk.active().id !== cell.id) return;
             marketFeed.setActiveSymbol(event.symbol);
