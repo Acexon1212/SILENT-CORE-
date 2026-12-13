@@ -13,7 +13,7 @@ test('missing provider result remains WAIT with four unready timeframe rows',()=
  assert.equal(row.state,'WAIT'); assert.equal(row.direction,'neutral'); assert.equal(row.timeframes.length,4); assert.equal(row.provider,'BIQUOTE');
 });
 
-test('scanner preserves explicit provider metadata instead of guessing from asset class',()=>{
- const [row]=rankMarketScanRows([{symbol:'BTCUSD',market:'CRYPTO',provider:'KRAKEN SPOT',result:null,error:'history unavailable'}]);
- assert.equal(row.provider,'KRAKEN SPOT');
+test('crypto rows default to the sole configured provider',()=>{
+ const [row]=rankMarketScanRows([{symbol:'BTCUSD',market:'CRYPTO',result:null,error:'history unavailable'}]);
+ assert.equal(row.provider,'BIQUOTE');
 });
