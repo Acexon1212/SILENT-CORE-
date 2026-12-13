@@ -2,7 +2,7 @@ const DIRECTIONS = ['bullish', 'bearish'];
 const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const directionOf = (value) => DIRECTIONS.includes(value) ? value : 'neutral';
 
-function scoreTimeframe(snapshot) {
+function scoreTimeframe(snapshot, timeframe) {
   if (!snapshot?.ready || !isFiniteNumber(snapshot.close) || !snapshot.technical || !snapshot.institutional) {
     return { ready: false, direction: 'neutral', score: 0, maxScore: 7, evidence: [], conflicts: ['Insufficient verified candle history'] };
   }
@@ -29,7 +29,7 @@ function scoreTimeframe(snapshot) {
   const structure = directionOf(i.structure?.bias);
   add('Market structure', structure, 2, i.structure?.latest ? i.structure.latest.type + ' confirmed' : 'Latest confirmed structure bias');
 
-  const recentSweep = [...(i.liquiditySweeps ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= 20 * 60 * 60);
+  const recentSweep = [...(i.liquiditySweeps ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= recentWindow);
   add('Liquidity sweep', directionOf(recentSweep?.direction), 1, recentSweep ? 'Recent confirmed sweep of a prior pivot' : 'No recent confirmed sweep');
 
   const recentDisplacement = [...(i.displacement ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= 20 * 60 * 60);
@@ -52,7 +52,7 @@ export function buildMultiTimeframeConfluence(snapshots, options = {}) {
   const timeframes = options.timeframes ?? ['4h', '1h', '15m', '5m'];
   const weights = options.weights ?? { '4h': 3, '1h': 3, '15m': 2, '5m': 1 };
   const rows = timeframes.map((timeframe) => {
-    const result = scoreTimeframe(snapshots?.[timeframe]);
+    const result = scoreTimeframe(snapshots?.[timeframe], timeframe);
     return { timeframe, weight: weights[timeframe] ?? 1, ...result };
   });
   const readyRows = rows.filter((row) => row.ready);
