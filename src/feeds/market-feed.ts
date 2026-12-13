@@ -3,7 +3,6 @@ import type {
   SymbolMatch, SymbolSearchRequest, UnsubscribeFn,
 } from 'openalgo-charts';
 import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
-import { getKrakenQuote, KrakenFeed } from './kraken';
 import { CandleCache } from './bar-cache';
 import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
 import { sanitizeBars, type BarQualityReport } from './data-quality.js';
@@ -22,7 +21,6 @@ export class MultiProviderFeed implements DataFeed {
     private readonly onCacheHealth?: (health: CacheHealth) => void,
   ) {}
   private readonly biquote = new BiQuoteFeed();
-  private readonly kraken = new KrakenFeed();
   private readonly cache = new CandleCache();
   private readonly lastCacheWrite = new Map<string, number>();
   private activeSymbol = 'EURUSD';
@@ -95,14 +93,7 @@ export class MultiProviderFeed implements DataFeed {
   }
 
   async searchSymbols(request: SymbolSearchRequest): Promise<SymbolMatch[]> {
-    const [fxResult, cryptoResult] = await Promise.allSettled([
-      this.biquote.searchSymbols(request),
-      this.kraken.searchSymbols(request),
-    ]);
-    const fxAndCfd = fxResult.status === 'fulfilled' ? fxResult.value : [];
-    const crypto = cryptoResult.status === 'fulfilled' ? cryptoResult.value : [];
-    const preferred = fxAndCfd.filter((item) => providerForSymbol(item.symbol) !== 'Kraken');
-    return [...preferred, ...crypto];
+    return this.biquote.searchSymbols(request);
   }
 
   subscribeBars(
@@ -180,7 +171,7 @@ export class MultiProviderFeed implements DataFeed {
     this.lastCacheWrite.clear();
     this.lastBars.clear();
     this.lastBarTimes.clear();
-    await Promise.all([this.biquote.close(), this.kraken.close()]);
+    await this.biquote.close();
     this.cache.close();
   }
 
@@ -197,13 +188,11 @@ export class MultiProviderFeed implements DataFeed {
     }
   }
 
-  private provider(symbol: string): BiQuoteFeed | KrakenFeed {
-    return providerForSymbol(symbol) === 'Kraken' ? this.kraken : this.biquote;
+  private provider(_symbol: string): BiQuoteFeed {
+    return this.biquote;
   }
 }
 
 export async function getMarketQuote(symbol: string, signal?: AbortSignal): Promise<Quote> {
-  return providerForSymbol(symbol) === 'Kraken'
-    ? getKrakenQuote(symbol, signal)
-    : getBiQuote(symbol, signal);
+  return getBiQuote(symbol, signal);
 }
