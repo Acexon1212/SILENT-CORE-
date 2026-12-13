@@ -1,16 +1,15 @@
-const CACHE = 'silent-core-shell-v2';
+const APP_BASE = self.registration.scope;
+const CACHE = 'silent-core-shell-v3';
 const SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
+  new URL('./', APP_BASE).href,
+  new URL('index.html', APP_BASE).href,
+  new URL('manifest.webmanifest', APP_BASE).href,
+  new URL('icons/icon-192.svg', APP_BASE).href,
+  new URL('icons/icon-512.svg', APP_BASE).href,
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL))
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
   self.skipWaiting();
 });
 
@@ -39,7 +38,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await caches.match(request);
       if (cached) return cached;
       if (request.mode === 'navigate') {
-        return (await caches.match('/index.html')) ?? Response.error();
+        return (await caches.match(new URL('index.html', APP_BASE).href)) ?? Response.error();
       }
       return Response.error();
     }
