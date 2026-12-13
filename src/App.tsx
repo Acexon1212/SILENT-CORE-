@@ -72,7 +72,7 @@ export default function App() {
   const [scannerFilter, setScannerFilter] = useState<ScannerFilter>('ALL');
   const [scannerTimeframe, setScannerTimeframe] = useState<ScannerTimeframe>('ALL');
   const [scannerUpdatedAt, setScannerUpdatedAt] = useState<number | null>(null);
-  const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
+  const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script", overlay=true)\nplot(ta.ema(close, 20), "EMA 20")');
   const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
   const [pineError, setPineError] = useState<string | null>(null);
   const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
@@ -97,6 +97,7 @@ export default function App() {
     setPineStatus('LOADING DATA');
     try {
       const active = grid.current?.active();
+      const runCellId = active?.id;
       const runSymbol = active?.widget.symbol() || symbol;
       const rawInterval = active?.widget.interval() || interval;
       const runInterval = intervals.includes(rawInterval as CandleInterval) ? rawInterval : interval;
@@ -124,8 +125,9 @@ export default function App() {
         pineWorker.current = null;
         worker.terminate();
         if (!event.data.ok) { setPineStatus('ERROR'); setPineError(event.data.error); return; }
-        const activeWidget = grid.current?.active().widget;
-        if (activeWidget && activeWidget.symbol() === event.data.symbol) {
+        const activeCell = grid.current?.active();
+        const activeWidget = activeCell?.widget;
+        if (activeCell?.id === runCellId && activeWidget && activeWidget.symbol() === event.data.symbol && activeWidget.interval() === event.data.interval) {
           const attached = attachPinePlots(
             activeWidget.chart as unknown as PineChartHost,
             event.data.plots,
@@ -707,7 +709,7 @@ export default function App() {
       {pineError && <p className="analysis-warning">{pineError}</p>}
       {pineResult && <div className="notice-panel">
         <strong>COMPUTED PLOT OUTPUTS · {pineResult.symbol} · {pineResult.interval.toUpperCase()}</strong>
-        <p>{pineResult.bars} provider candles processed. {pineResult.alerts} alert event(s) captured locally; no notifications or orders were sent.</p>
+        <p>{pineResult.bars} provider candles processed · {pineResult.overlay ? 'PRICE OVERLAY' : 'SEPARATE INDICATOR PANE'} · {pineResult.alerts} alert event(s) captured locally; no notifications or orders were sent.</p>
         <div className="readout-metrics">{pineResult.plots.map((plot) => <span key={plot.name}>{plot.name} <b>{plot.latestValue === null ? '—' : plot.latestValue.toLocaleString(undefined,{maximumFractionDigits:8})}</b></span>)}</div>
         {pineResult.warnings.length > 0 && <p className="analysis-warning">{pineResult.warnings.join(' · ')}</p>}
       </div>}
