@@ -350,6 +350,12 @@ export default function App() {
               <span>Active blocks <b>{analysis.institutional?.orderBlocks.filter((x) => !x.mitigated).length ?? 0}</b></span>
               <span>Equal highs/lows <b>{analysis.institutional?.equalLevels.length ?? 0}</b></span>
               <span>Liquidity sweeps <b>{analysis.institutional?.liquiditySweeps.length ?? 0}</b></span>
+              <span>Inverse FVG <b>{analysis.institutional?.inverseFairValueGaps.length ?? 0}</b></span>
+              <span>Balanced price ranges <b>{analysis.institutional?.balancedPriceRanges.length ?? 0}</b></span>
+              <span>Displacement events <b>{analysis.institutional?.displacement.length ?? 0}</b></span>
+              <span>OTE zone <b>{analysis.institutional?.optimalTradeEntry ? analysis.institutional.optimalTradeEntry.direction.toUpperCase() : '—'}</b></span>
+              <span>Session levels <b>{analysis.institutional?.sessions.length ?? 0}</b></span>
+              <span>Previous D/W/M <b>{(analysis.institutional?.previousDayLevels.length ?? 0)+(analysis.institutional?.previousWeekLevels.length ?? 0)+(analysis.institutional?.previousMonthLevels.length ?? 0)}</b></span>
               <span>Range position <b>{analysis.institutional?.premiumDiscount?.zone.toUpperCase() ?? '—'}</b></span>
             </div>
           </div>
