@@ -98,7 +98,7 @@ export class MultiProviderFeed implements DataFeed {
     });
     const lastKnown = this.lastBarTimes.get(seriesKey);
     if (lastKnown !== undefined) recovery.seed(lastKnown);
-    const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar) => {
+    const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar, meta) => {
       void recovery.push(bar, meta);
     }, {
       ...options,
