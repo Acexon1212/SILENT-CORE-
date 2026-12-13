@@ -13,9 +13,13 @@ export type { MarketProviderId } from './provider-routing.js';
 
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: FeedStatus, detail?: string) => void;
+export type CacheHealth = { state: 'READY' | 'DEGRADED'; detail?: string };
 
 export class MultiProviderFeed implements DataFeed {
-  constructor(private readonly onQuality?: (symbol: string, interval: string, report: BarQualityReport) => void) {}
+  constructor(
+    private readonly onQuality?: (symbol: string, interval: string, report: BarQualityReport) => void,
+    private readonly onCacheHealth?: (health: CacheHealth) => void,
+  ) {}
   private readonly biquote = new BiQuoteFeed();
   private readonly kraken = new KrakenFeed();
   private readonly cache = new CandleCache();
@@ -23,6 +27,16 @@ export class MultiProviderFeed implements DataFeed {
   private activeSymbol = 'EURUSD';
   private readonly qualityReports = new Map<string, BarQualityReport>();
   private readonly lastBarTimes = new Map<string, number>();
+  private cacheHealth: CacheHealth = { state: 'READY' };
+
+  getCacheHealth(): CacheHealth { return this.cacheHealth; }
+
+  private setCacheHealth(error?: unknown): void {
+    this.cacheHealth = error
+      ? { state: 'DEGRADED', detail: error instanceof Error ? error.message : String(error) }
+      : { state: 'READY' };
+    this.onCacheHealth?.(this.cacheHealth);
+  }
 
   getDataQuality(symbol: string, interval: string): BarQualityReport | null {
     return this.qualityReports.get(`${providerForSymbol(symbol)}|${symbol.toUpperCase()}|${interval}`) ?? null;
@@ -36,7 +50,8 @@ export class MultiProviderFeed implements DataFeed {
     let liveBars: Bar[];
     try {
       liveBars = await source.getBars(request);
-      if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars).catch(() => undefined);
+      if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars)
+        .then(() => this.setCacheHealth()).catch((error: unknown) => this.setCacheHealth(error));
     } catch (error) {
       const cached = await this.readCache(providerId, request);
       if (cached.length) {
@@ -94,7 +109,8 @@ export class MultiProviderFeed implements DataFeed {
         const lastWrite = this.lastCacheWrite.get(seriesKey) ?? 0;
         if (recovered || Date.now() - lastWrite >= 5000) {
           this.lastCacheWrite.set(seriesKey, Date.now());
-          void this.cache.save(providerId, request.symbol, request.interval, [bar]).catch(() => undefined);
+          void this.cache.save(providerId, request.symbol, request.interval, [bar])
+            .then(() => this.setCacheHealth()).catch((error: unknown) => this.setCacheHealth(error));
         }
         const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
         if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
@@ -138,11 +154,14 @@ export class MultiProviderFeed implements DataFeed {
 
   private async readCache(provider: MarketProviderId, request: BarsRequest): Promise<Bar[]> {
     try {
-      return await this.cache.read(
+      const rows = await this.cache.read(
         provider, request.symbol, request.interval, request.from, request.to,
         Math.min(request.countBack ?? 12000, 12000),
       );
-    } catch {
+      this.setCacheHealth();
+      return rows;
+    } catch (error) {
+      this.setCacheHealth(error);
       return [];
     }
   }
