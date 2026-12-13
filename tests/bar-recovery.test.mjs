@@ -80,3 +80,19 @@ test('reports history failures but still forwards the live candle', async () => 
   assert.deepEqual(emitted, [180]);
   assert.deepEqual(errors, ['history unavailable']);
 });
+
+test('forwards every update to the currently forming candle', async () => {
+  const emitted = [];
+  const recovery = createBarRecovery({
+    interval: '1m',
+    fetchHistory: async () => [],
+    onBar: (value) => emitted.push({ time: value.time, close: value.close, high: value.high }),
+  });
+  recovery.seed(120);
+  await recovery.push({ ...bar(120, 10), high: 11 });
+  await recovery.push({ ...bar(120, 12), high: 13 });
+  assert.deepEqual(emitted, [
+    { time: 120, close: 10, high: 11 },
+    { time: 120, close: 12, high: 13 },
+  ]);
+});
