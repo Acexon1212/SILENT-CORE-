@@ -16,6 +16,7 @@ Requires Node.js 20+ and npm.
 ```bash
 npm install
 npm run typecheck
+npm run test
 npm run build
 npm run dev
 ```
@@ -32,6 +33,7 @@ npm run dev
 - Symbol search uses whichever provider search endpoint is available instead of failing when one provider is down.
 - Quote age/stale status is displayed; the selected source is attributed.
 - PWA vector icons are included; the service worker caches same-origin app bundles and can return cached app assets offline.
+- Node's built-in test runner verifies the explicit initial market-provider routing.
 - Read-only: no broker connection, order ticket or execution path.
 
 ## Data limitations
@@ -46,7 +48,7 @@ npm run dev
 - Institutional Analysis is a planned category; its algorithms are not implemented yet.
 
 ## Pine Script research
-GitHub research identified LuxAlgo/PineTS as the leading candidate for a future in-app Pine Lab. No Pine runtime has been added to the app yet. See research/PINE_SCRIPT_RUNTIME_REVIEW.md for compatibility, licence, security and integration considerations.
+GitHub research identified LuxAlgo/PineTS as the best runtime candidate for a future in-app Pine Lab. Separate GitHub projects demonstrate Pine editors and chart integration, but none is a drop-in fit for OpenAlgo Charts. No Pine runtime has been added to the app yet. See research/PINE_SCRIPT_RUNTIME_REVIEW.md for compatibility, licence, security and integration considerations.
 
 ## Research
 - `research/MARKET_DATA_PROVIDER_REVIEW.md` — provider coverage, licence notes and routing decision.
