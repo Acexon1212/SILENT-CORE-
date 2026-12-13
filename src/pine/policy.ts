@@ -11,8 +11,8 @@ export function validatePineIndicator(source: string): PinePolicyResult {
   if (!version) return { ok: false, error: 'Add a supported version directive: //@version=5 or //@version=6.' };
   const executable = source.replace(/^\s*\/\/.*$/gm, '');
   if (/^\s*import\s+/m.test(executable)) return { ok: false, error: 'External Pine libraries are disabled in this first runtime stage.' };
-  if (/\brequest\s*\.\s*(?:security|security_lower_tf)\s*\(/i.test(executable)) {
-    return { ok: false, error: 'request.security() is not enabled yet; this run is limited to the active chart symbol and timeframe.' };
+  if (/\brequest\s*\./i.test(executable)) {
+    return { ok: false, error: 'The request.* namespace is disabled in this first runtime stage; runs use only the active chart symbol and timeframe.' };
   }
   if (/\bstrategy\s*\(/i.test(executable)) return { ok: false, error: 'Strategy execution is disabled. Pine Lab currently accepts indicator() scripts only.' };
   if (!/\bindicator\s*\(/i.test(executable)) return { ok: false, error: 'This stage requires an indicator() declaration.' };
