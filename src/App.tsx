@@ -50,8 +50,8 @@ export default function App() {
   const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
   const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([
     {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO',provider:'BiQuote',assetClass:'Crypto Spot'},
-    {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
-    {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
+    {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO',provider:'BiQuote',assetClass:'Crypto Spot'},
+    {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO',provider:'BiQuote',assetClass:'Crypto Spot'},
   ]);
   const [catalogueState, setCatalogueState] = useState<'LOADING'|'READY'|'ERROR'>('LOADING');
   const [catalogueError, setCatalogueError] = useState<string|null>(null);
@@ -337,9 +337,9 @@ export default function App() {
         const merged = new Map<string, typeof mapped[number]>();
         for (const item of mapped) if (!merged.has(item.symbol)) merged.set(item.symbol,item);
         for (const item of [
-          {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
-          {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
-          {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO' as const,provider:'Kraken Spot',assetClass:'Crypto Spot'},
+          {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO' as const,provider:'BiQuote',assetClass:'Crypto Spot'},
+          {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO' as const,provider:'BiQuote',assetClass:'Crypto Spot'},
+          {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO' as const,provider:'BiQuote',assetClass:'Crypto Spot'},
         ]) merged.set(item.symbol,item);
         if (!alive) return;
         setMarketCatalogue([...merged.values()].sort((a,b)=>a.symbol.localeCompare(b.symbol)));
