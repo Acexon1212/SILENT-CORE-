@@ -20,6 +20,10 @@ type ScannerMarket = 'ALL' | 'FX' | 'METALS' | 'COMMODITIES' | 'ENERGY' | 'INDIC
 type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
 type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
+type PineRunStatus = 'IDLE' | 'LOADING DATA' | 'RUNNING' | 'READY' | 'ERROR';
+type PineRunMessage =
+  | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number}>; alerts:number; warnings:string[] }
+  | { ok: false; error: string };
 
 function formatMetric(value: unknown, digits = 5): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—';
