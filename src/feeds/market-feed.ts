@@ -44,6 +44,8 @@ export class MultiProviderFeed implements DataFeed {
 
   setActiveSymbol(symbol: string): void { this.activeSymbol = symbol; }
 
+  async getClosedBars(request: BarsRequest): Promise<Bar[]> { return this.biquote.getClosedBars(request); }
+
   async getBars(request: BarsRequest): Promise<Bar[]> {
     const providerId = providerForSymbol(request.symbol);
     const source = this.provider(request.symbol);
