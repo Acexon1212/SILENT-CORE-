@@ -19,6 +19,8 @@ export default function App() {
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'pine' | 'research'>('terminal');
+  const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
 
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); };
@@ -137,6 +139,12 @@ export default function App() {
         {installed && <span className="installed-label">INSTALLED</span>}
       </div>
     </header>
+    <nav className="workspace-nav" aria-label="Workspaces">
+      <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => setActiveWorkspace('terminal')}>MARKET TERMINAL</button>
+      <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
+      <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
+    </nav>
+    {activeWorkspace === 'terminal' && <>
     <section className="market-strip">
       <div><span className="eyebrow">INSTRUMENT</span><strong>{symbol}</strong></div>
       <div><span className="eyebrow">MID PRICE</span><strong>{quote ? quote.mid.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—'}</strong></div>
@@ -161,7 +169,29 @@ export default function App() {
         <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button disabled title="Institutional tools are planned, not implemented yet">IN DEVELOPMENT</button></article>
       </div>
     </section>
-    <footer><span>SILENT CORE FOUNDATION 0.3.0</span><span>PUBLIC DATA MAY BE INDICATIVE OR DELAYED · VERIFY BEFORE USE</span></footer>
+    </>}
+    {activeWorkspace === 'pine' && <section className="workspace-panel">
+      <div className="section-heading"><div><span className="eyebrow">PINE-COMPATIBLE SCRIPTING</span><h1>Pine Lab</h1></div><span className="muted">ENGINE INTEGRATION IN PROGRESS</span></div>
+      <p className="workspace-copy">Write or paste Pine Script source here. The selected market feed will supply candles when the PineTS runtime adapter is connected. This editor preview does not execute scripts yet.</p>
+      <label className="editor-label" htmlFor="pine-source">SCRIPT SOURCE</label>
+      <textarea id="pine-source" className="pine-editor" spellCheck={false} value={pineDraft} onChange={(event) => setPineDraft(event.target.value)} />
+      <div className="workspace-actions"><button disabled title="Execution is enabled after the PineTS runtime and chart adapter pass compatibility tests">RUN SCRIPT · COMING NEXT</button><button onClick={() => setPineDraft('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")')}>RESET EXAMPLE</button></div>
+      <div className="notice-panel"><strong>Compatibility and safety gate</strong><p>PineTS is the selected candidate, not TradingView's official runtime. Pine v6 coverage is not complete. Scripts will run in an isolated worker with time and resource limits. Strategy scripts remain simulation-only.</p></div>
+    </section>}
+    {activeWorkspace === 'research' && <section className="workspace-panel">
+      <div className="section-heading"><div><span className="eyebrow">MODEL DEVELOPMENT · VALIDATION</span><h1>Research Lab</h1></div><span className="muted">RESEARCH ONLY · NO EXECUTION</span></div>
+      <p className="workspace-copy">A controlled environment for evaluating strategies and adaptive models before any signal can influence the analysis engine.</p>
+      <div className="research-grid">
+        <article className="research-card"><span className="eyebrow">01 · DATA</span><h3>Market Intelligence</h3><p>Exchange candles, funding, open interest, liquidations and on-chain datasets where free access and licensing are verified.</p><span className="status-label">SOURCE REVIEW IN PROGRESS</span></article>
+        <article className="research-card"><span className="eyebrow">02 · STRATEGIES</span><h3>Backtest & Replay</h3><p>Historical replay, fees, spread, slippage, out-of-sample tests and walk-forward validation.</p><span className="status-label">PLANNED</span></article>
+        <article className="research-card"><span className="eyebrow">03 · MACHINE LEARNING</span><h3>Adaptive Models</h3><p>Feature engineering, scheduled retraining, model versioning, drift checks and prediction evaluation.</p><span className="status-label">RESEARCH DESIGN</span></article>
+        <article className="research-card"><span className="eyebrow">04 · PAPER VALIDATION</span><h3>Shadow & Paper Mode</h3><p>Record hypothetical predictions and compare them with subsequent market outcomes without placing orders.</p><span className="status-label">PLANNED</span></article>
+      </div>
+      <div className="notice-panel"><strong>Promotion rule</strong><p>No model is promoted because it performs well on its training data. It must pass untouched out-of-sample data, realistic trading costs, walk-forward checks, drawdown limits and a shadow/paper observation period. Failed versions remain recorded.</p></div>
+      <h2 className="subheading">Open-source projects under review</h2>
+      <ul className="research-links"><li><a href="https://github.com/freqtrade/freqtrade" target="_blank" rel="noreferrer">Freqtrade + FreqAI</a> — adaptive supervised ML and dry-run framework.</li><li><a href="https://github.com/AI4Finance-Foundation/FinRL" target="_blank" rel="noreferrer">FinRL</a> — reinforcement-learning research framework.</li><li><a href="https://github.com/hummingbot/hummingbot" target="_blank" rel="noreferrer">Hummingbot</a> — modular crypto connectors and market-making framework; not our first choice for signal research.</li><li><a href="https://github.com/ccxt/ccxt" target="_blank" rel="noreferrer">CCXT</a> — exchange connector library, not a free market-data provider itself.</li><li><a href="https://github.com/ErcinDedeoglu/crypto-market-data" target="_blank" rel="noreferrer">Crypto Market Data</a> — attribution-required datasets, availability not guaranteed.</li></ul>
+    </section>}
+    <footer><span>SILENT CORE FOUNDATION 0.4.0</span><span>PUBLIC DATA MAY BE INDICATIVE OR DELAYED · VERIFY BEFORE USE</span></footer>
   </main>;
 }
 
