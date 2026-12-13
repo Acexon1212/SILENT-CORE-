@@ -1,8 +1,10 @@
+import { isExpectedForexClosure } from './market-session.js';
+
 const INTERVAL_SECONDS = {
   '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,
 };
 
-export function sanitizeBars(input, interval, nowMs = Date.now()) {
+export function sanitizeBars(input, interval, nowMs = Date.now(), options = {}) {
   const rows = Array.isArray(input) ? input : [];
   const step = INTERVAL_SECONDS[interval] ?? null;
   const unique = new Map();
@@ -27,8 +29,16 @@ export function sanitizeBars(input, interval, nowMs = Date.now()) {
   let gaps = 0;
   if (step && bars.length > 1) {
     for (let i = 1; i < bars.length; i++) {
-      const delta = bars[i].time - bars[i - 1].time;
-      if (delta > step * 1.5) gaps += Math.max(1, Math.round(delta / step) - 1);
+      const previous = bars[i - 1].time;
+      const current = bars[i].time;
+      const delta = current - previous;
+      if (delta > step * 1.5) {
+        const expected = Math.max(1, Math.round(delta / step) - 1);
+        for (let j = 1; j <= expected; j++) {
+          const missingTime = previous + step * j;
+          if (missingTime < current && !isExpectedForexClosure(options.symbol, missingTime)) gaps++;
+        }
+      }
     }
   }
 
