@@ -54,7 +54,7 @@ add({
   calc(bars){return {placeholder:empty(bars)};},
   markers({bars,settings}){
     return detectDisplacement(bars,{atrPeriod:Number(settings.atrPeriod),multiplier:Number(settings.multiplier),minBodyRatio:Number(settings.minBodyRatio)}).map(x=>({
-      time:x.time,position:x.direction==='bullish'?'belowBar':'aboveBar',shape:x.direction==='bullish'?'arrowUp':'arrowDown',size:'large',
+      time:x.time,position:x.direction==='bullish'?'belowBar':'aboveBar',shape:x.direction==='bullish'?'arrowUp':'arrowDown',size:'small',
       color:x.direction==='bullish'?'#24b88a':'#e16a7b',text:'DISP',overlay:true,
     }));
   },
