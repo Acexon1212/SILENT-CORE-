@@ -45,7 +45,12 @@ npm run dev
 - Live API reachability, CORS and WebSocket connectivity have not yet been verified on an Android device or a Nigerian mobile network.
 - Offline mode serves cached app assets and cached candles where available; live quotes and new bars still require connectivity.
 - PWA installation requires HTTPS except localhost. APK packaging and Android install testing are not complete.
-- Institutional Analysis is a planned category; its algorithms are not implemented yet.
+- Institutional analysis engine now calculates confirmed BOS/CHoCH, internal/swing pivots, HH/HL/LH/LL labels, strong/weak levels, FVGs, inverse FVGs, balanced price ranges, order blocks, EQH/EQL, liquidity sweeps, displacement candles, OTE retracement zones, Premium/Discount ranges, UTC session highs/lows, and previous day/week/month levels.
+- Native chart studies expose these calculations as candle markers, labels, lines and zones. The advanced studies are optional overlays and can be enabled from the chart indicator picker.
+- Institutional signals are price-action interpretations of provider OHLC candles, not evidence of actual institutional orders. No order-book/footprint claims are made without a suitable data source.
+- Session templates currently use UTC clock windows (Asia 00:00–08:00, London 07:00–16:00, New York 13:00–22:00); they are configurable and do not yet auto-adjust to daylight saving time.
+- Previous day/week/month levels can only be calculated for periods represented in the loaded/cache history. Partial periods and limited provider history must be considered.
+- Mitigation and inversion rules are explicit algorithmic definitions, not universal SMC standards; validate settings against the chart/instrument before relying on them.
 
 ## Pine Script research
 GitHub research identified LuxAlgo/PineTS as the best runtime candidate for a future in-app Pine Lab. Separate GitHub projects demonstrate Pine editors and chart integration, but none is a drop-in fit for OpenAlgo Charts. No Pine runtime has been added to the app yet. See research/PINE_SCRIPT_RUNTIME_REVIEW.md for compatibility, licence, security and integration considerations.
