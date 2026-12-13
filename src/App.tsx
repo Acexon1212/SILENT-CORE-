@@ -749,7 +749,7 @@ export default function App() {
       <div className="research-controls">
         <label>FAST EMA<input type="number" min={2} max={199} value={researchConfig.fastLength} onChange={(event) => setResearchConfig((current) => ({...current,fastLength:Number(event.target.value)}))} /></label>
         <label>SLOW EMA<input type="number" min={3} max={200} value={researchConfig.slowLength} onChange={(event) => setResearchConfig((current) => ({...current,slowLength:Number(event.target.value)}))} /></label>
-        <label>STARTING CAPITAL<input type="number" min={1} value={researchConfig.initialCapital} onChange={(event) => setResearchConfig((current) => ({...current,initialCapital:Number(event.target.value)}))} /></label>
+        <label>STARTING CAPITAL · QUOTE UNITS<input type="number" min={1} value={researchConfig.initialCapital} onChange={(event) => setResearchConfig((current) => ({...current,initialCapital:Number(event.target.value)}))} /></label>
         <label>FEE · BPS / SIDE<input type="number" min={0} max={500} value={researchConfig.feeBps} onChange={(event) => setResearchConfig((current) => ({...current,feeBps:Number(event.target.value)}))} /></label>
         <label>SPREAD · BPS ROUND TRIP<input type="number" min={0} max={500} value={researchConfig.spreadBps} onChange={(event) => setResearchConfig((current) => ({...current,spreadBps:Number(event.target.value)}))} /></label>
         <label>SLIPPAGE · BPS / SIDE<input type="number" min={0} max={500} value={researchConfig.slippageBps} onChange={(event) => setResearchConfig((current) => ({...current,slippageBps:Number(event.target.value)}))} /></label>
@@ -766,7 +766,7 @@ export default function App() {
             <span>Buy & hold: {formatMetric(metrics.buyHoldReturnPct,2)}%</span>
             <span>Max drawdown: {formatMetric(metrics.maxDrawdownPct,2)}%</span>
             <span>Trades: {metrics.trades} · Win rate: {metrics.winRate === null ? '—' : `${formatMetric(metrics.winRate,1)}%`}</span>
-            <span>Profit factor: {metrics.profitFactor === null ? '—' : formatMetric(metrics.profitFactor,2)}</span>
+            <span>Profit factor: {metrics.profitFactor === null ? '—' : formatMetric(metrics.profitFactor,2)}</span>\n            <span>Final equity: {formatMetric(metrics.finalEquity,2)}</span>
           </article>;
         })}</div>
         <p>Chronological split: development 60% · validation 20% · final test 20%. The test segment is not used to tune parameters.</p>
