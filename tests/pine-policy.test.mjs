@@ -15,7 +15,7 @@ test('rejects unversioned scripts, strategies, external imports and secondary da
   assert.equal(validatePineIndicator('//@version=6\nindicator("External")\nrequest.seed("x", "y", close)').ok, false);
 });
 
-test('enforces source and history bounds', () => {
+test('blocks browser, network, storage and dynamic runtime identifiers outside strings and comments', () => {\n  for (const identifier of ['fetch', 'globalThis', 'window', 'document', 'WebSocket', 'indexedDB', 'localStorage', 'eval', 'Function', 'constructor', '__proto__']) {\n    assert.equal(validatePineIndicator(`//@version=6\\nindicator(\\"Blocked\\")\\nplot(${identifier})`).ok, false, identifier);\n  }\n  assert.equal(validatePineIndicator('//@version=6\\nindicator(\\"String is harmless\\")\\nplot(close, title=\\"fetch and window are labels\\")').ok, true);\n  assert.equal(validatePineIndicator('//@version=6\\nindicator(\\"Comment is harmless\\")\\n// fetch and globalThis are disabled identifiers\\nplot(close)').ok, true);\n});\n\ntest('enforces source and history bounds', () => {
   assert.equal(validatePineIndicator('//@version=6\nindicator("Long")\n' + ' '.repeat(PINE_MAX_SOURCE_LENGTH)).ok, false);
   assert.equal(PINE_MAX_BARS, 500);
 });
