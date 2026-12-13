@@ -332,9 +332,11 @@ export default function App() {
         if (alive) setScannerError(error instanceof Error ? error.message : 'Market scan failed.');
       } finally { running = false; if (alive) setScannerBusy(false); }
     };
+    const manualScan = () => { void scan(); };
+    window.addEventListener('silent-core-scan', manualScan);
     void scan();
     const timer = window.setInterval(() => { void scan(); }, 60_000);
-    return () => { alive = false; window.clearInterval(timer); };
+    return () => { alive = false; window.clearInterval(timer); window.removeEventListener('silent-core-scan', manualScan); };
   }, []);
 
   function chooseSymbol(nextSymbol: string) {
@@ -488,7 +490,7 @@ export default function App() {
         <div className="scanner-control-group" aria-label="Market filter">{(['ALL','FX','METALS','CRYPTO'] as ScannerMarket[]).map((value) => <button key={value} className={scannerMarket === value ? 'active' : ''} onClick={() => setScannerMarket(value)}>{value}</button>)}</div>
         <div className="scanner-control-group" aria-label="Signal filter">{(['ALL','ALIGNED','WAIT','BULLISH','BEARISH'] as ScannerFilter[]).map((value) => <button key={value} className={scannerFilter === value ? 'active' : ''} onClick={() => setScannerFilter(value)}>{value}</button>)}</div>
       </div>
-      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{watchlist.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => { setScannerUpdatedAt(null); setScannerError('Manual refresh is performed by the next scheduled scan.'); }}>SCAN NOW</button></div>
+      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{watchlist.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
       {scannerError && <p className="analysis-warning">{scannerError}</p>}
       <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
         {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small></td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
