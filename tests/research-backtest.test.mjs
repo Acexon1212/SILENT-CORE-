@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runEmaCrossoverResearch } from '../src/research/backtest.ts';
+
+const config = { fastLength: 8, slowLength: 21, initialCapital: 10_000, feeBps: 10, spreadBps: 5, slippageBps: 5 };
+function fixture(count = 300) {
+  return Array.from({length:count},(_,i)=>{
+    const close=100+Math.sin(i/13)*8+i*0.02;
+    return {time:1_700_000_000+i*300,open:close-0.1,high:close+1,low:close-1,close,volume:100+i};
+  });
+}
+
+test('backtest uses chronological development, validation and untouched test ranges',()=>{
+ const result=runEmaCrossoverResearch(fixture(),config);
+ assert.equal(result.totalBars,300);
+ assert.equal(result.splits.development.bars,179);
+ assert.equal(result.splits.validation.bars,60);
+ assert.equal(result.splits.test.bars,60);
+ assert.ok(Number.isFinite(result.splits.test.netReturnPct));
+ assert.equal(result.assumptions.some(x=>x.includes('no parameter optimization')),true);
+});
+
+test('rejects impossible parameters, excessive costs and insufficient history',()=>{
+ assert.throws(()=>runEmaCrossoverResearch(fixture(),{...config,fastLength:21}),/EMA lengths/);
+ assert.throws(()=>runEmaCrossoverResearch(fixture(),{...config,feeBps:501}),/cost assumptions/);
+ assert.throws(()=>runEmaCrossoverResearch(fixture(80),config),/At least/);
+});
+
+test('does not create trades from malformed candles',()=>{
+ const bars=fixture().map((bar,i)=>i%4===0?{...bar,high:bar.low-1}:bar);
+ const result=runEmaCrossoverResearch(bars,config);
+ assert.equal(result.totalBars,225);
+});
