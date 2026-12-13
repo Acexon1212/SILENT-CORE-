@@ -1,7 +1,8 @@
 import type { MultiTimeframeConfluence, ConfluenceDirection, TimeframeConfluence } from './confluence.js';
 export type MarketScanInput = {
   symbol: string;
-  market: 'FX' | 'METALS' | 'CRYPTO';
+  market: 'FX' | 'METALS' | 'COMMODITIES' | 'ENERGY' | 'INDICES' | 'STOCKS' | 'CRYPTO';
+  provider?: string;
   result: MultiTimeframeConfluence | null;
   error: string | null;
 };
