@@ -232,8 +232,8 @@ export function detectOrderBlocks(bars, structure, options = {}) {
           (event.direction === 'bearish' && candidate.close > candidate.open)) break;
       origin--;
     }
-    if (origin < 0) continue;
     const candle = bars[origin];
+    if (!candle || !((event.direction === 'bullish' && candle.close < candle.open) || (event.direction === 'bearish' && candle.close > candle.open))) continue;
     const block = { direction: event.direction, low: candle.low, high: candle.high, formedAt: event.time, sourceTime: candle.time, mitigated: false };
     for (let j = i + 1; j < bars.length; j++) {
       if (event.direction === 'bullish' ? bars[j].low <= block.low : bars[j].high >= block.high) { block.mitigated = true; block.mitigatedAt = bars[j].time; break; }
@@ -252,6 +252,129 @@ export function detectLiquiditySweeps(bars, pivots) {
   }
   return sweeps.sort((a, b) => a.time - b.time);
 }
+
+export function detectInverseFairValueGaps(bars, options = {}) {
+  const base = detectFairValueGaps(bars, options);
+  const inversions = [];
+  for (const gap of base) {
+    for (let i = gap.index + 1; i < bars.length; i++) {
+      const crossed = gap.direction === 'bullish'
+        ? bars[i].close < gap.low
+        : bars[i].close > gap.high;
+      if (!crossed) continue;
+      const inverted = {
+        direction: gap.direction === 'bullish' ? 'bearish' : 'bullish',
+        low: gap.low, high: gap.high, formedAt: bars[i].time,
+        sourceTime: gap.formedAt, index: i, mitigated: false,
+      };
+      for (let j = i + 1; j < bars.length; j++) {
+        if (inverted.direction === 'bullish' ? bars[j].low <= inverted.low : bars[j].high >= inverted.high) {
+          inverted.mitigated = true; inverted.mitigatedAt = bars[j].time; break;
+        }
+      }
+      inversions.push(inverted);
+      break;
+    }
+  }
+  return inversions;
+}
+export function detectBalancedPriceRanges(bars, options = {}) {
+  const gaps = detectFairValueGaps(bars, options);
+  const ranges = [];
+  for (let i = 0; i < gaps.length; i++) for (let j = i + 1; j < gaps.length; j++) {
+    if (gaps[i].direction === gaps[j].direction) continue;
+    const low = Math.max(gaps[i].low, gaps[j].low);
+    const high = Math.min(gaps[i].high, gaps[j].high);
+    if (low >= high) continue;
+    const later = gaps[i].index > gaps[j].index ? gaps[i] : gaps[j];
+    ranges.push({ low, high, formedAt: later.formedAt, index: later.index, mitigated: false });
+  }
+  for (const range of ranges) for (let i = range.index + 1; i < bars.length; i++) {
+    if (bars[i].low <= range.low || bars[i].high >= range.high) {
+      range.mitigated = true; range.mitigatedAt = bars[i].time; break;
+    }
+  }
+  return ranges;
+}
+export function detectDisplacement(bars, options = {}) {
+  const period = options.atrPeriod ?? 14;
+  const multiplier = options.multiplier ?? 1.5;
+  const minBodyRatio = options.minBodyRatio ?? 0.65;
+  const ranges = atr(bars, period);
+  return bars.flatMap((bar, index) => {
+    const averageRange = ranges[index];
+    if (!averageRange || averageRange <= 0) return [];
+    const body = Math.abs(bar.close - bar.open);
+    const fullRange = bar.high - bar.low;
+    const closeLocation = fullRange > 0 ? (bar.close - bar.low) / fullRange : 0.5;
+    if (body < averageRange * multiplier || body / Math.max(fullRange, 1e-12) < minBodyRatio) return [];
+    const bullish = bar.close > bar.open && closeLocation >= 0.75;
+    const bearish = bar.close < bar.open && closeLocation <= 0.25;
+    return bullish || bearish ? [{ direction: bullish ? 'bullish' : 'bearish', index, time: bar.time, high: bar.high, low: bar.low, body, atr: averageRange, confirmed: true }] : [];
+  });
+}
+export function detectOptimalTradeEntry(bars, options = {}) {
+  const left = options.left ?? 2; const right = options.right ?? 2;
+  const pivots = detectPivots(bars, left, right);
+  const high = pivots.highs.at(-1); const low = pivots.lows.at(-1);
+  if (!high || !low || high.index === low.index) return null;
+  const bullish = low.index < high.index;
+  const start = bullish ? low : high;
+  const end = bullish ? high : low;
+  const range = Math.abs(end.price - start.price);
+  if (!range) return null;
+  const shallow = bullish ? end.price - range * 0.618 : end.price + range * 0.618;
+  const deep = bullish ? end.price - range * 0.79 : end.price + range * 0.79;
+  return { direction: bullish ? 'bullish' : 'bearish', swingStart: start, swingEnd: end,
+    low: Math.min(shallow, deep), high: Math.max(shallow, deep), fib618: shallow, fib79: deep,
+    equilibrium: (start.price + end.price) / 2, confirmed: true };
+}
+export function detectSessionLevels(bars, options = {}) {
+  const sessions = options.sessions ?? [
+    { name: 'ASIA', startHour: 0, endHour: 8 },
+    { name: 'LONDON', startHour: 7, endHour: 16 },
+    { name: 'NEW YORK', startHour: 13, endHour: 22 },
+  ];
+  const bySession = new Map();
+  for (const bar of bars) {
+    const date = new Date(bar.time * 1000);
+    const day = date.toISOString().slice(0, 10);
+    const hour = date.getUTCHours() + date.getUTCMinutes() / 60;
+    for (const session of sessions) {
+      const active = session.startHour <= session.endHour
+        ? hour >= session.startHour && hour < session.endHour
+        : hour >= session.startHour || hour < session.endHour;
+      if (!active) continue;
+      const key = day + ':' + session.name;
+      const current = bySession.get(key) ?? { name: session.name, date: day, high: -Infinity, low: Infinity, startTime: bar.time, endTime: bar.time };
+      current.high = Math.max(current.high, bar.high); current.low = Math.min(current.low, bar.low); current.endTime = bar.time;
+      bySession.set(key, current);
+    }
+  }
+  return [...bySession.values()].sort((a, b) => a.startTime - b.startTime);
+}
+export function detectPreviousPeriodLevels(bars, period = 'day') {
+  const keyFor = (time) => {
+    const date = new Date(time * 1000);
+    if (period === 'week') {
+      const day = (date.getUTCDay() + 6) % 7;
+      date.setUTCDate(date.getUTCDate() - day);
+    } else if (period === 'month') date.setUTCDate(1);
+    else date.setUTCHours(0, 0, 0, 0);
+    return date.toISOString().slice(0, 10);
+  };
+  const buckets = new Map();
+  for (const bar of bars) {
+    const key = keyFor(bar.time);
+    const bucket = buckets.get(key) ?? { key, high: -Infinity, low: Infinity, startTime: bar.time, endTime: bar.time };
+    bucket.high = Math.max(bucket.high, bar.high); bucket.low = Math.min(bucket.low, bar.low); bucket.endTime = bar.time;
+    buckets.set(key, bucket);
+  }
+  const ordered = [...buckets.values()].sort((a, b) => a.startTime - b.startTime);
+  return ordered.slice(1).map((bucket, index) => ({ period: bucket.key, high: ordered[index].high, low: ordered[index].low,
+    previousPeriod: ordered[index].key, startTime: bucket.startTime, confirmed: true }));
+}
+
 export function premiumDiscount(bars, lookback = 50) {
   if (!bars.length) return null;
   const window = bars.slice(-lookback);
@@ -292,6 +415,14 @@ export function buildAnalysisSnapshot(inputBars, options = {}) {
     institutional: {
       structure, pivots, equalLevels, fairValueGaps: fvg, orderBlocks: blocks,
       liquiditySweeps: sweeps, premiumDiscount: premiumDiscount(bars, options.rangeLookback ?? 50),
+      inverseFairValueGaps: detectInverseFairValueGaps(bars, options.fvg),
+      balancedPriceRanges: detectBalancedPriceRanges(bars, options.fvg),
+      displacement: detectDisplacement(bars, options.displacement),
+      optimalTradeEntry: detectOptimalTradeEntry(bars, options.ote),
+      sessions: detectSessionLevels(bars, options.sessions),
+      previousDayLevels: detectPreviousPeriodLevels(bars, 'day'),
+      previousWeekLevels: detectPreviousPeriodLevels(bars, 'week'),
+      previousMonthLevels: detectPreviousPeriodLevels(bars, 'month'),
     },
   };
 }
