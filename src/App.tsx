@@ -33,6 +33,8 @@ export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
   const grid = useRef<ReturnType<typeof createChartGrid> | null>(null);
   const feed = useRef<MultiProviderFeed | null>(null);
+  const pineWorker = useRef<Worker | null>(null);
+  const pineTimeout = useRef<number | null>(null);
   const [symbol, setSymbol] = useState('EURUSD');
   const [watchlistGroup, setWatchlistGroup] = useState<WatchlistGroup>('ALL');
   const [interval, setInterval] = useState<CandleInterval>('5m');
@@ -67,7 +69,10 @@ export default function App() {
   const [scannerFilter, setScannerFilter] = useState<ScannerFilter>('ALL');
   const [scannerTimeframe, setScannerTimeframe] = useState<ScannerTimeframe>('ALL');
   const [scannerUpdatedAt, setScannerUpdatedAt] = useState<number | null>(null);
-  const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
+  const [pineDraft, setPineDraft] = useState('//@version=6\\nindicator("My SILENT CORE script")\\nplot(ta.ema(close, 20), "EMA 20")');
+  const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
+  const [pineError, setPineError] = useState<string | null>(null);
+  const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
 
   useEffect(() => {
     const online = () => setBrowserOnline(true);
