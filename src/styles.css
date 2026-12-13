@@ -164,3 +164,14 @@
 .notice-panel details ul{padding-left:18px;line-height:1.6}
 @media(max-width:720px){.research-controls,.research-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){.research-controls,.research-result-grid{grid-template-columns:1fr}}
+
+.research-equity{margin-top:18px;padding:12px;border:1px solid #2b3b4e;border-radius:8px;background:#0b1420}
+.research-equity strong{font-size:10px;letter-spacing:.1em;color:#9aabba}
+.research-equity svg{display:block;width:100%;height:110px;margin-top:8px}
+.research-equity polyline{fill:none;stroke:#86c9a9;stroke-width:2;vector-effect:non-scaling-stroke}
+.research-ledger-wrap{overflow-x:auto;margin-top:10px}
+.research-ledger{width:100%;border-collapse:collapse;min-width:680px;font-size:10px;font-variant-numeric:tabular-nums}
+.research-ledger th,.research-ledger td{padding:8px 9px;border-bottom:1px solid #283648;text-align:right;white-space:nowrap}
+.research-ledger th:first-child,.research-ledger td:first-child,.research-ledger th:last-child,.research-ledger td:last-child{text-align:left}
+.research-ledger th{color:#8093a8;font-size:9px;letter-spacing:.08em}
+.research-ledger td{color:#c4d0dd}
