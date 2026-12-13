@@ -117,7 +117,7 @@ export default function App() {
       setQuote(latest);
       const freshness = quoteFreshness(latest);
       if (freshness.stale || freshness.state === 'CLOSED') {
-        setFeedState(freshness.state === 'CLOSED' ? 'STALE' : 'STALE');
+        setFeedState(freshness.state === 'CLOSED' ? 'CLOSED' : 'STALE');
         setMessage(freshness.state === 'CLOSED'
           ? `Market closed — displaying the last known quote (${latest.quoteAgeSeconds}s old).`
           : freshness.state === 'UNKNOWN'
