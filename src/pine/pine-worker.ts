@@ -52,7 +52,8 @@ scope.onmessage = async (event) => {
     const warnings = Array.isArray(context.warnings)
       ? context.warnings.map((warning: unknown) => typeof warning === 'string' ? warning : String((warning as { message?: unknown })?.message ?? 'Runtime warning')).slice(0, 20)
       : [];
-    const overlay = /\\boverlay\\s*=\\s*true/i.test(request.source);\n    scope.postMessage({ ok: true, symbol: request.symbol, interval: request.interval, bars: bars.length, plots, alerts, warnings, overlay });
+    const overlay = /\boverlay\s*=\s*true/i.test(request.source);
+    scope.postMessage({ ok: true, symbol: request.symbol, interval: request.interval, bars: bars.length, plots, alerts, warnings, overlay });
   } catch (error) {
     scope.postMessage({ ok: false, error: error instanceof Error ? error.message : 'Pine runtime failed.' });
   }
