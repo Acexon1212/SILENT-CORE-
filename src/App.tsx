@@ -5,7 +5,7 @@ import 'openalgo-charts/indicators';
 import './indicators/register-smc';
 import './indicators/register-smc-advanced';
 import { type CandleInterval, type Quote } from './feeds/biquote';
-import { MultiProviderFeed, getMarketQuote, providerLabel, type CacheHealth } from './feeds/market-feed';
+import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
