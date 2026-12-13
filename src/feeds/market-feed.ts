@@ -55,10 +55,12 @@ export class MultiProviderFeed implements DataFeed {
   }
 
   async searchSymbols(request: SymbolSearchRequest): Promise<SymbolMatch[]> {
-    const [fxAndCfd, crypto] = await Promise.all([
+    const [fxResult, cryptoResult] = await Promise.allSettled([
       this.biquote.searchSymbols(request),
       this.kraken.searchSymbols(request),
     ]);
+    const fxAndCfd = fxResult.status === 'fulfilled' ? fxResult.value : [];
+    const crypto = cryptoResult.status === 'fulfilled' ? cryptoResult.value : [];
     const preferred = fxAndCfd.filter((item) => providerForSymbol(item.symbol) !== 'Kraken');
     return [...preferred, ...crypto];
   }
