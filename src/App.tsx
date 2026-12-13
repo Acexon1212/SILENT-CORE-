@@ -3,6 +3,7 @@ import { createWidget } from 'openalgo-charts/widget';
 import 'openalgo-charts/indicators';
 import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel } from './feeds/market-feed';
+import { quoteFreshness } from './feeds/market-session.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -93,11 +94,14 @@ export default function App() {
     void getMarketQuote(symbol, controller.signal).then((latest) => {
       if (!alive) return;
       setQuote(latest);
-      if (latest.stale || latest.marketState.toLowerCase() !== 'open' || latest.quoteAgeSeconds > 60) {
-        setFeedState('STALE');
-        setMessage(latest.marketState.toLowerCase() === 'closed'
+      const freshness = quoteFreshness(latest);
+      if (freshness.stale || freshness.state === 'CLOSED' || freshness.state === 'UNKNOWN') {
+        setFeedState(freshness.state === 'CLOSED' ? 'STALE' : 'STALE');
+        setMessage(freshness.state === 'CLOSED'
           ? `Market closed — displaying the last known quote (${latest.quoteAgeSeconds}s old).`
-          : `Latest quote is ${latest.quoteAgeSeconds}s old. It may be delayed.`);
+          : freshness.state === 'UNKNOWN'
+            ? `Market session is unconfirmed. Quote age: ${latest.quoteAgeSeconds}s.`
+            : `Latest quote is ${latest.quoteAgeSeconds}s old. It may be delayed.`);
       }
     }).catch((error: unknown) => {
       if (!alive || (error instanceof DOMException && error.name === 'AbortError')) return;
@@ -107,11 +111,14 @@ export default function App() {
     const unsubscribe = currentFeed.subscribeQuote(symbol, (nextQuote) => {
       if (!alive) return;
       setQuote(nextQuote);
-      if (nextQuote.stale || nextQuote.marketState.toLowerCase() !== 'open' || nextQuote.quoteAgeSeconds > 60) {
+      const freshness = quoteFreshness(nextQuote);
+      if (freshness.stale || freshness.state === 'CLOSED' || freshness.state === 'UNKNOWN') {
         setFeedState('STALE');
-        setMessage(nextQuote.marketState.toLowerCase() === 'closed'
+        setMessage(freshness.state === 'CLOSED'
           ? `Market closed — last known quote is ${nextQuote.quoteAgeSeconds}s old.`
-          : `Last source quote is ${nextQuote.quoteAgeSeconds}s old.`);
+          : freshness.state === 'UNKNOWN'
+            ? `Market session is unconfirmed. Quote age: ${nextQuote.quoteAgeSeconds}s.`
+            : `Last source quote is ${nextQuote.quoteAgeSeconds}s old.`);
       } else {
         setFeedState('CONNECTED');
         setMessage(`${nextQuote.source} live bid/ask stream active.`);
