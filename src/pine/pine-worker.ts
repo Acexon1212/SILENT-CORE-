@@ -4,7 +4,7 @@ import { PINE_MAX_BARS, validatePineIndicator } from './policy';
 type InputBar = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 type Request = { source: string; symbol: string; interval: string; bars: InputBar[] };
 type PlotSummary = { name: string; latestValue: number | null; points: number; values: Array<{time:number;value:number|null}> };
-type Response = { ok: true; symbol: string; interval: string; bars: number; plots: PlotSummary[]; alerts: number; warnings: string[] } |
+type Response = { ok: true; symbol: string; interval: string; bars: number; plots: PlotSummary[]; alerts: number; warnings: string[]; overlay: boolean } |
   { ok: false; error: string };
 type WorkerScope = { onmessage: ((event: MessageEvent<Request>) => void) | null; postMessage(message: Response): void };
 const scope = globalThis as unknown as WorkerScope;
