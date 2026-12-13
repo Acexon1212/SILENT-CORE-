@@ -6,6 +6,7 @@ import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
 import { getKrakenQuote, KrakenFeed } from './kraken';
 import { CandleCache } from './bar-cache';
 import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
+import { sanitizeBars, type BarQualityReport } from './data-quality.js';
 export { providerForSymbol, providerLabel } from './provider-routing.js';
 export type { MarketProviderId } from './provider-routing.js';
 
@@ -18,6 +19,11 @@ export class MultiProviderFeed implements DataFeed {
   private readonly cache = new CandleCache();
   private readonly lastCacheWrite = new Map<string, number>();
   private activeSymbol = 'EURUSD';
+  private readonly qualityReports = new Map<string, BarQualityReport>();
+
+  getDataQuality(symbol: string, interval: string): BarQualityReport | null {
+    return this.qualityReports.get(`${providerForSymbol(symbol)}|${symbol.toUpperCase()}|${interval}`) ?? null;
+  }
 
   setActiveSymbol(symbol: string): void { this.activeSymbol = symbol; }
 
@@ -38,7 +44,9 @@ export class MultiProviderFeed implements DataFeed {
     const combined = new Map<number, Bar>();
     for (const bar of cached) combined.set(bar.time, bar);
     for (const bar of liveBars) combined.set(bar.time, bar);
-    return [...combined.values()].sort((a, b) => a.time - b.time)
+    const result = sanitizeBars([...combined.values()], request.interval);
+    this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
+    return result.bars
       .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
         (request.to === undefined || bar.time <= request.to))
       .slice(-Math.max(1, Math.min(request.countBack ?? 500, 12000)));
