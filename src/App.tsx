@@ -351,7 +351,7 @@ export default function App() {
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
   }
 
-  return <main className={`app-shell ${activeWorkspace === 'analysis' ? 'analysis-active' : ''}`}>
+  return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' ? 'analysis-active' : ''}`}>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
       <div className="header-actions"><span className={`status-dot ${feedState.toLowerCase()}`}></span><span className="status-label">{feedState}</span>
