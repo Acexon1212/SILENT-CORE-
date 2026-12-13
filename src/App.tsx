@@ -12,6 +12,7 @@ import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engin
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
 import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
 import { attachPinePlots, type PineChartHost, type PineLineSeries } from './pine/chart-adapter.js';
+import { runEmaCrossoverResearch, type BacktestConfig, type ResearchBacktestResult } from './research/backtest.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -22,6 +23,7 @@ type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
 type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 type PineRunStatus = 'IDLE' | 'LOADING DATA' | 'RUNNING' | 'READY' | 'ERROR';
+type ResearchRunRecord = { symbol: string; interval: string; result: ResearchBacktestResult };
 type PineRunMessage =
   | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number;values:Array<{time:number;value:number|null}>}>; alerts:number; warnings:string[]; overlay:boolean }
   | { ok: false; error: string };
@@ -76,6 +78,10 @@ export default function App() {
   const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
   const [pineError, setPineError] = useState<string | null>(null);
   const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [researchError, setResearchError] = useState<string | null>(null);
+  const [researchRun, setResearchRun] = useState<ResearchRunRecord | null>(null);
+  const [researchConfig, setResearchConfig] = useState<BacktestConfig>({ fastLength: 8, slowLength: 21, initialCapital: 10000, feeBps: 10, spreadBps: 5, slippageBps: 5 });
   const clearPinePlots = () => {
     pineSeries.current.forEach((series) => series.remove());
     pineSeries.current = [];
