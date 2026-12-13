@@ -53,9 +53,12 @@ test('BiQuote SignalR reconnect restores candle subscriptions and requests histo
   );
   await flush();
   assert.equal(connection.calls.filter(([method]) => method === 'SubscribeCandles').length, 1);
+  assert.equal(connection.reconnecting.length, 1);
+  assert.equal(connection.reconnected.length, 1);
   await connection.triggerReconnecting();
   await connection.triggerReconnected();
-  assert.equal(connection.calls.filter(([method]) => method === 'SubscribeCandles').length, 2);
+  await flush();
+  assert.equal(connection.calls.filter(([method]) => method === 'SubscribeCandles').length, 2, JSON.stringify({ calls: connection.calls, state: connection.state, resyncs }));
   assert.equal(resyncs, 1);
   unsubscribe();
   await feed.close();
