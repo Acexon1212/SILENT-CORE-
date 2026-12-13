@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createWidget } from 'openalgo-charts/widget';
+import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
@@ -59,9 +60,12 @@ export default function App() {
       setDataQuality({ symbol: qualitySymbol, interval: qualityInterval, report });
     }, setCacheHealth);
     feed.current = marketFeed;
+    const workspaceStorage = createIndexedDbWorkspaceStorage(window.indexedDB, 'silent-core-workspaces');
+    const workspaces = new WorkspaceRepository(workspaceStorage, 'silent-core');
     const instance = createWidget(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
-      theme: 'dark', mobile: 'always', persist: true, intervals,
+      theme: 'dark', mobile: 'always', persist: 'silent-core-terminal', intervals,
+      workspaces, fullscreen: true, timezone: 'Africa/Lagos', zoomAnchor: 'right',
       lookbackBars: 250, typingNavigation: true, indicators: true,
     });
     widget.current = instance;
@@ -79,7 +83,8 @@ export default function App() {
     });
     return () => {
       unsubscribeSymbol(); unsubscribeInterval(); unsubscribeData();
-      instance.destroy(); widget.current = null; feed.current = null; void marketFeed.close();
+      instance.destroy(); widget.current = null; feed.current = null;
+      void workspaceStorage.close(); void marketFeed.close();
     };
   }, []);
 
