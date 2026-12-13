@@ -84,22 +84,22 @@ export class MultiProviderFeed implements DataFeed {
       fetchHistory: ({ from, to, countBack }) => this.provider(request.symbol).getBars({
         ...request, from, to, countBack,
       }),
-      onBar: (bar) => {
+      onBar: (bar, meta, recovered) => {
         const lastWrite = this.lastCacheWrite.get(seriesKey) ?? 0;
-        if (Date.now() - lastWrite >= 5000 || bar.time < (this.lastBarTimes.get(seriesKey) ?? Infinity)) {
+        if (recovered || Date.now() - lastWrite >= 5000) {
           this.lastCacheWrite.set(seriesKey, Date.now());
           void this.cache.save(providerId, request.symbol, request.interval, [bar]).catch(() => undefined);
         }
         const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
         if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
-        onBar(bar);
+        onBar(bar, meta);
       },
       onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
     });
     const lastKnown = this.lastBarTimes.get(seriesKey);
     if (lastKnown !== undefined) recovery.seed(lastKnown);
     const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar) => {
-      void recovery.push(bar);
+      void recovery.push(bar, meta);
     }, {
       ...options,
       onResync: () => {
