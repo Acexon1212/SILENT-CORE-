@@ -48,7 +48,7 @@ test('reconnect resync retrieves candles after the last known candle', async () 
   recovery.seed(300);
   await recovery.resync(900);
   assert.deepEqual(emitted, [600, 900]);
-  assert.deepEqual(requests, [{ from: 600, to: 900, countBack: 1 }]);
+  assert.deepEqual(requests, [{ from: 600, to: 900, countBack: 2 }]);
 });
 
 test('ignores out-of-order candles and updates the current candle without backfill', async () => {
