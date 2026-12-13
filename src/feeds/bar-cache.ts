@@ -22,6 +22,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 
 export class CandleCache {
   private database: Promise<IDBDatabase> | null = null;
+  private readonly writesSinceTrim = new Map<string, number>();
 
   private open(): Promise<IDBDatabase> {
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable.'));
@@ -52,15 +53,23 @@ export class CandleCache {
     const seriesKey = this.key(provider, symbol, interval);
     const transaction = db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
+    let saved = 0;
     for (const bar of bars) {
       if (!Number.isFinite(bar.time) || ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) continue;
       const cached: CachedBar = {
         ...bar, id: `${seriesKey}:${bar.time}`, seriesKey, provider, symbol, interval, cachedAt: Date.now(),
       };
       store.put(cached);
+      saved += 1;
     }
     await transactionDone(transaction);
-    await this.trim(db, seriesKey);
+    const writes = (this.writesSinceTrim.get(seriesKey) ?? 0) + saved;
+    if (writes >= 100) {
+      this.writesSinceTrim.set(seriesKey, 0);
+      await this.trim(db, seriesKey);
+    } else {
+      this.writesSinceTrim.set(seriesKey, writes);
+    }
   }
 
   async read(
