@@ -37,3 +37,14 @@ test('does not create trades from malformed candles',()=>{
  const result=runEmaCrossoverResearch(bars,config);
  assert.equal(result.totalBars,225);
 });
+
+test('zero-trade segments report undefined profit factor, not zero',()=>{
+ const rising=Array.from({length:300},(_,i)=>{
+  const close=100+i*0.25;
+  return {time:1_700_000_000+i*3600,open:close-0.1,high:close+0.2,low:close-0.2,close,volume:10};
+ });
+ const result=runEmaCrossoverResearch(rising,config);
+ assert.equal(result.splits.test.trades,0);
+ assert.equal(result.splits.test.profitFactor,null);
+ assert.equal(result.splits.development.profitFactor,null);
+});
