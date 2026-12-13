@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createWidget } from 'openalgo-charts/widget';
+import { createChartGrid } from 'openalgo-charts/widget';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import { type CandleInterval, type Quote } from './feeds/biquote';
@@ -13,7 +13,7 @@ type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED
 
 export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
-  const widget = useRef<ReturnType<typeof createWidget> | null>(null);
+  const grid = useRef<ReturnType<typeof createChartGrid> | null>(null);
   const feed = useRef<MultiProviderFeed | null>(null);
   const [symbol, setSymbol] = useState('EURUSD');
   const [interval, setInterval] = useState<CandleInterval>('5m');
@@ -55,35 +55,76 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!chartHost.current || widget.current) return;
+    if (!chartHost.current || grid.current) return;
     const marketFeed = new MultiProviderFeed((qualitySymbol, qualityInterval, report) => {
       setDataQuality({ symbol: qualitySymbol, interval: qualityInterval, report });
     }, setCacheHealth);
     feed.current = marketFeed;
     const workspaceStorage = createIndexedDbWorkspaceStorage(window.indexedDB, 'silent-core-workspaces');
     const workspaces = new WorkspaceRepository(workspaceStorage, 'silent-core');
-    const instance = createWidget(chartHost.current, {
+    const desk = createChartGrid(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
-      theme: 'dark', mobile: 'always', persist: 'silent-core-terminal', intervals,
+      theme: 'dark', mobile: 'always', persist: 'silent-core-desk', intervals,
       workspaces, fullscreen: true, timezone: 'Africa/Lagos', zoomAnchor: 'right',
       lookbackBars: 250, typingNavigation: true, indicators: true,
+      preset: '1x2', presets: ['1x1', '1x2', '2x1', '2x2'],
+      compactWidth: 640, toolbar: true, links: { crosshair: true, viewport: true },
     });
-    widget.current = instance;
-    const unsubscribeSymbol = instance.on('symbol', (event) => {
-      marketFeed.setActiveSymbol(event.symbol);
-      setSymbol(event.symbol);
-      setMessage(`Loading ${event.symbol} from ${providerLabel(event.symbol)}…`);
-    });
-    const unsubscribeInterval = instance.on('interval', (event) => {
-      if (intervals.includes(event.interval as CandleInterval)) setInterval(event.interval as CandleInterval);
-    });
-    const unsubscribeData = instance.on('data', (event) => {
-      if (event.error) { setFeedState('ERROR'); setMessage(`Chart history error: ${event.error}`); }
-      else if (event.bars > 0) setMessage(`${event.bars} historical bars loaded. Live quotes stream separately; chart bars update from provider candle events.`);
+    grid.current = desk;
+    let disposed = false;
+    const cellSubscriptions = new Map<string, Array<() => void>>();
+    const syncActiveCell = () => {
+      const active = desk.active();
+      const activeSymbol = active.widget.getSymbol();
+      const activeInterval = active.widget.getInterval();
+      if (activeSymbol) {
+        marketFeed.setActiveSymbol(activeSymbol);
+        setSymbol(activeSymbol);
+        setMessage(`Loading ${activeSymbol} from ${providerLabel(activeSymbol)}…`);
+      }
+      if (activeInterval && intervals.includes(activeInterval as CandleInterval)) setInterval(activeInterval as CandleInterval);
+    };
+    const bindCells = () => {
+      for (const stops of cellSubscriptions.values()) stops.forEach((stop) => stop());
+      cellSubscriptions.clear();
+      for (const cell of desk.cells()) {
+        const stops = [
+          cell.widget.on('symbol', (event) => {
+            if (desk.active().id !== cell.id) return;
+            marketFeed.setActiveSymbol(event.symbol);
+            setSymbol(event.symbol);
+            setDataQuality(null);
+            setMessage(`Loading ${event.symbol} from ${providerLabel(event.symbol)}…`);
+          }),
+          cell.widget.on('interval', (event) => {
+            if (desk.active().id === cell.id && intervals.includes(event.interval as CandleInterval)) {
+              setInterval(event.interval as CandleInterval);
+              setDataQuality(null);
+            }
+          }),
+          cell.widget.on('data', (event) => {
+            if (desk.active().id !== cell.id) return;
+            if (event.error) { setFeedState('ERROR'); setMessage(`Chart history error: ${event.error}`); }
+            else if (event.bars > 0) setMessage(`${event.bars} historical bars loaded from the selected provider.`);
+          }),
+        ];
+        cellSubscriptions.set(cell.id, stops);
+      }
+      syncActiveCell();
+    };
+    const unsubscribeActive = desk.on('active', syncActiveCell);
+    const unsubscribeLayout = desk.on('layout', bindCells);
+    void desk.ready.then(() => {
+      if (disposed) return;
+      bindCells();
+      syncActiveCell();
     });
     return () => {
-      unsubscribeSymbol(); unsubscribeInterval(); unsubscribeData();
-      instance.destroy(); widget.current = null; feed.current = null;
+      disposed = true;
+      unsubscribeActive(); unsubscribeLayout();
+      for (const stops of cellSubscriptions.values()) stops.forEach((stop) => stop());
+      cellSubscriptions.clear();
+      desk.destroy(); grid.current = null; feed.current = null;
       void workspaceStorage.close(); void marketFeed.close();
     };
   }, []);
@@ -157,9 +198,9 @@ export default function App() {
     setDataQuality(null);
     feed.current?.setActiveSymbol(nextSymbol);
     setSymbol(nextSymbol);
-    widget.current?.setSymbol(nextSymbol, providerForSymbol(nextSymbol));
+    grid.current?.active().widget.setSymbol(nextSymbol, providerForSymbol(nextSymbol));
   }
-  function chooseInterval(nextInterval: CandleInterval) { setInterval(nextInterval); setDataQuality(null); widget.current?.setInterval(nextInterval); }
+  function chooseInterval(nextInterval: CandleInterval) { setInterval(nextInterval); setDataQuality(null); grid.current?.active().widget.setInterval(nextInterval); }
   async function install() {
     if (!installPrompt) return;
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
@@ -213,7 +254,7 @@ export default function App() {
     <section className="indicator-categories">
       <div className="section-heading"><div><span className="eyebrow">ANALYSIS TOOLBOX</span><h2>Indicators</h2></div><span className="muted">Two categories · Shared chart</span></div>
       <div className="category-grid">
-        <article className="category-card technical"><span className="category-icon">◫</span><div><h3>Technical Analysis</h3><p>Trend · Momentum · Volatility · Volume</p></div><button onClick={() => widget.current?.openIndicatorPicker()}>OPEN STUDIES</button></article>
+        <article className="category-card technical"><span className="category-icon">◫</span><div><h3>Technical Analysis</h3><p>Trend · Momentum · Volatility · Volume</p></div><button onClick={() => grid.current?.active().widget.openIndicatorPicker()}>OPEN STUDIES</button></article>
         <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button disabled title="Institutional tools are planned, not implemented yet">IN DEVELOPMENT</button></article>
       </div>
     </section>
