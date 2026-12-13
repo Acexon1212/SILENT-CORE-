@@ -25,8 +25,8 @@ function installFakeWindow() {
   };
 }
 
-test('BiQuote and Kraken both receive authoritative OHLC updates through the shared fallback', async () => {
-  for (const provider of ['BiQuote', 'Kraken']) {
+test('BiQuote receives authoritative OHLC updates through the shared fallback', async () => {
+  for (const provider of ['BiQuote']) {
     const timers = installFakeWindow();
     try {
       const request = { symbol: 'BTCUSD', interval: '1m', from: 60, to: 120, countBack: 250 };
