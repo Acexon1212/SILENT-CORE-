@@ -6,7 +6,7 @@ const HUB = 'https://biquote.io/hubs/tick';
 const MAX_HISTORY_BARS = 500;
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type TickPayload = { symbol?: unknown; bid?: unknown; ask?: unknown; mid?: unknown; spread?: unknown; timestamp?: unknown; source?: unknown; marketState?: unknown; stale?: unknown; quoteAgeSeconds?: unknown; description?: unknown };
-type CandlePayload = { symbol?: unknown; interval?: unknown; openTime?: unknown; open?: unknown; high?: unknown; low?: unknown; close?: unknown };
+type CandlePayload = { symbol?: unknown; interval?: unknown; openTime?: unknown; open?: unknown; high?: unknown; low?: unknown; close?: unknown; isOpen?: unknown };
 type OhlcResponse = { symbol?: string; interval?: string; bars?: unknown };
 type SymbolPayload = { name?: unknown; description?: unknown; exchange?: unknown; type?: unknown };
 type QuoteListener = (quote: Quote) => void;
@@ -158,6 +158,23 @@ export class BiQuoteFeed implements DataFeed {
     const unique = new Map<number, Bar>(); for (const bar of bars) unique.set(bar.time, bar);
     return [...unique.values()].filter((bar) => (request.from === undefined || bar.time >= request.from) && (request.to === undefined || bar.time <= request.to));
   }
+  async getClosedBars(request: BarsRequest): Promise<Bar[]> {
+    const url = new URL(`${API}/${encodeURIComponent(request.symbol)}/ohlc`);
+    url.searchParams.set('interval', request.interval);
+    url.searchParams.set('limit', String(Math.min(Math.max(request.countBack ?? MAX_HISTORY_BARS, 1), MAX_HISTORY_BARS)));
+    if (request.from !== undefined && Number.isFinite(request.from)) url.searchParams.set('from', new Date(request.from * 1000).toISOString());
+    if (request.to !== undefined && Number.isFinite(request.to)) url.searchParams.set('to', new Date(request.to * 1000).toISOString());
+    const data = await getJson<OhlcResponse>(url.toString(), request.signal);
+    if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
+    const closedRows = data.bars.filter((row) => !!row && typeof row === 'object' && (row as Record<string, unknown>).isOpen !== true);
+    const bars = closedRows.map(mapBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
+    const unique = new Map<number, Bar>();
+    for (const bar of bars) unique.set(bar.time, bar);
+    return [...unique.values()].filter((bar) =>
+      (request.from === undefined || bar.time >= request.from) &&
+      (request.to === undefined || bar.time <= request.to));
+  }
+
   async searchSymbols(request: SymbolSearchRequest): Promise<SymbolMatch[]> {
     const query = request.query.trim(); if (!query) return [];
     const url = new URL(`${API}/symbols/search`); url.searchParams.set('q', query); url.searchParams.set('limit', '30');
