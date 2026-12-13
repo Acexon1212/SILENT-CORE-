@@ -72,6 +72,16 @@ function mapWsBar(raw: Record<string, unknown>): Bar | null {
   const volume = numberValue(raw.volume);
   return volume === null ? { time, open, high, low, close } : { time, open, high, low, close, volume };
 }
+
+type KrakenTrade = { symbol: string; time: number; price: number; quantity: number };
+function mapWsTrade(raw: Record<string, unknown>): KrakenTrade | null {
+  const symbol = canonicalSymbol(raw.symbol);
+  const time = timestampSeconds(raw.timestamp);
+  const price = numberValue(raw.price);
+  const quantity = numberValue(raw.qty);
+  if (!symbol || time === null || price === null || price <= 0 || quantity === null || quantity <= 0) return null;
+  return { symbol, time, price, quantity };
+}
 async function requestJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
@@ -129,6 +139,8 @@ class KrakenRealtime {
   private readonly statusListeners = new Set<StatusListener>();
   private readonly sentQuotes = new Set<string>();
   private readonly sentBars = new Set<string>();
+  private readonly sentTrades = new Set<string>();
+  private readonly latestBars = new Map<string, Bar>();
   private reconnectTimer: number | null = null;
   private retryDelay = 1000;
   private disposed = false;
@@ -195,6 +207,8 @@ class KrakenRealtime {
       this.setStatus('connecting', 'Kraken socket connected; waiting for a valid market-data message.');
       this.sentQuotes.clear();
       this.sentBars.clear();
+      this.sentTrades.clear();
+      this.latestBars.clear();
       this.syncSubscriptions();
       for (const listeners of this.barListeners.values()) for (const listener of listeners) listener.onResync?.();
     };
@@ -203,6 +217,7 @@ class KrakenRealtime {
     socket.onclose = () => {
       this.sentQuotes.clear();
       this.sentBars.clear();
+      this.sentTrades.clear();
       if (this.disposed) { this.setStatus('disconnected'); return; }
       this.setStatus('reconnecting', 'Kraken WebSocket disconnected; retrying.');
       const delay = this.retryDelay;
@@ -250,6 +265,24 @@ class KrakenRealtime {
       if (!symbol || !interval) continue;
       this.send({ method: 'unsubscribe', params: { channel: 'ohlc', symbol: [symbol], interval: Number(interval) } });
       this.sentBars.delete(value);
+      this.latestBars.delete(value);
+    }
+
+    // Kraken OHLC is trade-triggered. Subscribe to executions too, so each
+    // real trade can update the forming candle without inventing price ticks.
+    const activeTrades = new Set([...this.barListeners.keys()].map((key) => {
+      const [symbol] = key.split('|');
+      return symbol ? pairFor(symbol)?.ws : undefined;
+    }).filter((value): value is string => !!value));
+    const addTrades = [...activeTrades].filter((value) => !this.sentTrades.has(value));
+    const removeTrades = [...this.sentTrades].filter((value) => !activeTrades.has(value));
+    if (addTrades.length) {
+      this.send({ method: 'subscribe', params: { channel: 'trade', symbol: addTrades, snapshot: true } });
+      addTrades.forEach((value) => this.sentTrades.add(value));
+    }
+    if (removeTrades.length) {
+      this.send({ method: 'unsubscribe', params: { channel: 'trade', symbol: removeTrades } });
+      removeTrades.forEach((value) => this.sentTrades.delete(value));
     }
   }
   private handleMessage(raw: string): void {
@@ -261,7 +294,37 @@ class KrakenRealtime {
     }
     if (!Array.isArray(frame.data)) return;
     let receivedValidMarketData = false;
-    if (frame.channel === 'ticker') {
+    if (frame.channel === 'trade') {
+      for (const value of frame.data) {
+        if (!value || typeof value !== 'object') continue;
+        const trade = mapWsTrade(value as Record<string, unknown>);
+        if (!trade) continue;
+        receivedValidMarketData = true;
+        for (const [subscriptionKey, listeners] of this.barListeners) {
+          const [symbol, interval] = subscriptionKey.split('|');
+          const step = interval ? INTERVALS[interval] : undefined;
+          if (symbol !== trade.symbol || !step) continue;
+          const bucket = Math.floor(trade.time / (step * 60)) * step * 60;
+          const previous = this.latestBars.get(subscriptionKey);
+          if (previous && bucket < previous.time) continue;
+          const sameBucket = previous?.time === bucket;
+          const bar: Bar = sameBucket && previous
+            ? {
+                time: bucket, open: previous.open,
+                high: Math.max(previous.high, trade.price),
+                low: Math.min(previous.low, trade.price),
+                close: trade.price,
+                volume: (previous.volume ?? 0) + trade.quantity,
+              }
+            : {
+                time: bucket, open: trade.price, high: trade.price,
+                low: trade.price, close: trade.price, volume: trade.quantity,
+              };
+          this.latestBars.set(subscriptionKey, bar);
+          for (const listener of listeners) listener.onBar(bar, { provisional: !sameBucket });
+        }
+      }
+    } else if (frame.channel === 'ticker') {
       for (const value of frame.data) {
         if (!value || typeof value !== 'object') continue;
         const quote = mapWsQuote(value as Record<string, unknown>);
@@ -280,7 +343,10 @@ class KrakenRealtime {
         const intervalName = Object.entries(INTERVALS).find(([, minutes]) => minutes === interval)?.[0];
         if (!intervalName) continue;
         receivedValidMarketData = true;
-        for (const listener of this.barListeners.get(this.barKey(symbol, intervalName)) ?? []) listener.onBar(bar);
+        const subscriptionKey = this.barKey(symbol, intervalName);
+        const previous = this.latestBars.get(subscriptionKey);
+        if (!previous || bar.time >= previous.time) this.latestBars.set(subscriptionKey, bar);
+        for (const listener of this.barListeners.get(subscriptionKey) ?? []) listener.onBar(bar);
       }
     }
     if (receivedValidMarketData) this.setStatus('live');
@@ -294,6 +360,8 @@ class KrakenRealtime {
     this.statusListeners.clear();
     this.sentQuotes.clear();
     this.sentBars.clear();
+    this.sentTrades.clear();
+    this.latestBars.clear();
     this.socket?.close(1000, 'SILENT CORE feed closed');
     this.socket = null;
     this.setStatus('disconnected');
