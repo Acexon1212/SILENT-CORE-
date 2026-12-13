@@ -5,7 +5,7 @@ import type {
 import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
 import { getKrakenQuote, KrakenFeed } from './kraken';
 import { CandleCache } from './bar-cache';
-import { providerForSymbol, providerLabel, type MarketProviderId } from './provider-routing.js';
+import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
 export { providerForSymbol, providerLabel } from './provider-routing.js';
 export type { MarketProviderId } from './provider-routing.js';
 
