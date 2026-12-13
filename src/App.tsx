@@ -3,6 +3,7 @@ import { createChartGrid } from 'openalgo-charts/widget';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import './indicators/register-smc';
+import './indicators/register-smc-advanced';
 import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
