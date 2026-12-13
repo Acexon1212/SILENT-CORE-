@@ -372,7 +372,7 @@ export default function App() {
           <button className={analysisView === 'institutional' ? 'active' : ''} onClick={() => setAnalysisView('institutional')}>INSTITUTIONAL</button>
         </nav>
 
-      <section className={`confluence-panel ${analysisView !== 'all' && analysisView !== 'confluence' ? 'analysis-hidden' : ''}` aria-live="polite">
+      <section className={`confluence-panel ${analysisView !== 'all' && analysisView !== 'confluence' ? 'analysis-hidden' : ''}`} aria-live="polite">
         <div className="confluence-heading">
           <div><span className="eyebrow">CHECKPOINT 7 · MULTI-TIMEFRAME</span><h3>Human-style confluence review</h3></div>
           <strong className={confluence?.state === 'ALIGNED' ? 'confluence-aligned' : 'confluence-wait'}>{confluence?.state ?? 'LOADING'}</strong>
