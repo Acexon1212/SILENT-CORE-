@@ -11,41 +11,59 @@
 @media(max-width:700px){.chart-host{height:50svh;min-height:320px;max-height:560px}.chart-host .oac-grid__bar{max-width:100%;overflow-x:auto}.watchlist-filters button,.watchlist button{min-height:36px}.chart-heading{padding:12px}.market-strip{padding:13px 0}.data-quality-panel{padding:10px}.quality-metrics{gap:7px 12px}}
 @media(orientation:landscape) and (max-height:520px){.chart-host{height:66svh;min-height:240px;max-height:none}.market-strip{padding:8px 0}.topbar{height:52px}}
 
-/* Landscape chart-first terminal: reduce chrome and give the plot the screen */
+/* Phone chart sizing: portrait keeps the workspace; landscape becomes chart-first. */
+@media (max-width:700px) and (orientation:portrait) {
+  .chart-host { height:clamp(350px,56svh,640px); min-height:350px; max-height:640px; }
+}
+
+/* Landscape: remove duplicate page chrome and let the chart's touch controls take over. */
 @media (orientation:landscape) and (max-height:600px) {
-  html, body, #root { min-height:100%; height:100%; }
-  .app-shell { max-width:none; height:100dvh; min-height:0; overflow:auto; padding:0 8px 6px; }
-  .topbar { height:38px; min-height:38px; }
-  .brand-mark { width:27px; height:27px; font-size:10px; }
+  html, body, #root { width:100%; height:100%; min-height:0; overflow:hidden; }
+  .app-shell {
+    display:flex; flex-direction:column; width:100%; max-width:none;
+    height:100dvh; min-height:0; overflow:hidden;
+    padding:env(safe-area-inset-top) 7px env(safe-area-inset-bottom);
+  }
+  .topbar { flex:0 0 34px; height:34px; min-height:34px; border-bottom:1px solid #202a36; }
   .brand { gap:7px; }
+  .brand-mark { width:25px; height:25px; font-size:9px; }
   .brand strong { font-size:10px; }
-  .brand small { font-size:7px; margin-top:1px; }
-  .workspace-nav { height:32px; min-height:32px; padding:3px 0; gap:5px; }
-  .workspace-nav button { padding:5px 9px; font-size:8px; }
-  .market-strip { display:flex; align-items:center; gap:18px; padding:5px 8px; min-height:32px; }
-  .market-strip>div { flex-direction:row; align-items:center; gap:6px; }
-  .market-strip>div:nth-child(n+3) { display:none; }
-  .market-strip .eyebrow { font-size:7px; }
-  .market-strip strong { font-size:10px; }
-  .watchlist-wrap { display:none; }
-  .chart-section { margin-top:3px; border-radius:4px; }
-  .chart-heading { flex-direction:row; align-items:center; padding:5px 8px; min-height:31px; }
-  .chart-heading h1 { font-size:12px; margin:1px 0 0; }
-  .chart-heading .eyebrow { font-size:7px; }
-  .intervals { width:auto; gap:3px; }
-  .intervals button { flex:0 0 auto; padding:4px 7px; font-size:8px; }
-  .chart-host { height:calc(100dvh - 166px); min-height:210px; max-height:none; }
-  .feed-note { padding:4px 8px; font-size:7px; }
-  .data-quality-panel { padding:5px 8px; }
-  .quality-heading { font-size:7px; }
-  .quality-metrics { margin-top:4px; gap:4px 10px; }
-  .quality-metrics span { font-size:8px; }
-  .indicator-categories, footer { display:none; }
+  .brand small { display:none; }
+  .header-actions { gap:6px; font-size:8px; }
+  .install-button { padding:5px 8px; font-size:8px; }
+
+  .workspace-nav, .market-strip, .watchlist-wrap { display:none !important; }
+  .terminal-workspace {
+    display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden;
+  }
+  .terminal-workspace[hidden] { display:none !important; }
+  .chart-section {
+    display:flex; flex:1 1 auto; flex-direction:column; min-height:0;
+    margin:0; border:0; border-radius:0; background:#090d13; overflow:hidden;
+  }
+  /* The chart widget supplies its own symbol/timeframe selector and action controls. */
+  .chart-heading, .data-quality-panel, .indicator-categories, .app-shell > footer {
+    display:none !important;
+  }
+  .chart-host {
+    display:flex; flex:1 1 auto; width:100%; height:auto !important;
+    min-height:0; max-height:none; overflow:hidden; border:0; touch-action:none;
+  }
+  .chart-host .oac-grid { flex:1 1 auto; width:100%; height:100%; min-height:0; }
+  .chart-host .oac-grid__bar {
+    min-height:28px; height:28px; max-width:100%; overflow-x:auto;
+  }
+  .feed-note {
+    display:flex; flex:0 0 18px; align-items:center; height:18px; min-height:18px;
+    gap:8px; padding:2px 7px; border-top:1px solid #202a36;
+    font-size:7px; line-height:1; white-space:nowrap; overflow:hidden;
+  }
+  .feed-note span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .feed-note span:last-child { flex:0 0 auto; font-size:7px; }
 }
 @media (orientation:landscape) and (max-height:420px) {
-  .topbar { height:32px; min-height:32px; }
-  .workspace-nav { height:27px; min-height:27px; }
-  .market-strip { min-height:25px; padding:2px 7px; }
-  .chart-host { height:calc(100dvh - 135px); min-height:180px; }
-  .data-quality-panel { display:none; }
+  .topbar { flex-basis:30px; height:30px; min-height:30px; }
+  .brand-mark { width:22px; height:22px; }
+  .chart-host .oac-grid__bar { min-height:25px; height:25px; }
+  .feed-note { flex-basis:16px; height:16px; min-height:16px; }
 }
