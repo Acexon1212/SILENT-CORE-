@@ -19,7 +19,7 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: Status, detail?: string) => void;
 type QuoteListener = (quote: Quote) => void;
 type BarListener = { onBar: (bar: Bar, meta?: LiveBarMeta) => void; onResync?: () => void };
-type KrakenFrame = { channel?: unknown; type?: unknown; data?: unknown };
+type KrakenFrame = { channel?: unknown; type?: unknown; data?: unknown; error?: unknown };
 type RestResponse = { error?: unknown; result?: unknown };
 
 function normaliseSymbol(value: string): string {
