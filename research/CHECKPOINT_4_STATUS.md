@@ -1,30 +1,34 @@
 # Checkpoint 4 — Market-data engine
 
 ## Implemented and CI-verified
-- Added OHLC candle validation: finite positive prices, valid high/low envelope and positive timestamps.
-- Added deterministic timestamp sorting and duplicate timestamp removal.
-- Added timeframe-aware missing-interval detection for 1m, 5m, 15m, 30m, 1h, 4h and 1d.
-- Added per-series quality reports: received, accepted, rejected, duplicates, missing intervals, latest candle age and GOOD/CHECK/POOR/EMPTY classification.
-- Integrated sanitisation into the multi-provider history path before bars are returned to the chart.
-- Added shared live candle recovery: detects timestamp gaps, requests targeted historical ranges from the same provider, validates/sorts returned bars and replays only real candles in chronological order.
-- Added reconnect resynchronisation through the providers' existing resync callbacks.
-- Recovered candles are written to the local cache; live candle metadata is preserved when forwarded to the chart.
-- Added unit tests for ordering, duplicates, invalid OHLC, gap detection, empty/unknown intervals, live gap repair, reconnect resync, out-of-order events, incomplete history and history request failures.
-- GitHub Actions run #66 passed TypeScript, unit tests, production build and bundle upload for commit `80a5545356b9e719ec8d3508b4b4e82c24beb5a0`.
 
-## Important limitations
-- Recovery never invents candles. If the provider returns incomplete history or a request fails, the live candle is still forwarded and the recovery failure is logged; the missing range can remain unresolved.
-- BiQuote and Kraken history limits constrain how far a single repair can reach (500 and 720 candles respectively).
-- Gap detection is interval-based and not yet market-session-aware. Weekend/holiday closures and illiquid instruments can resemble gaps; session-aware stale/gap interpretation remains required.
-- Reconnect behaviour is wired through both providers' resync callbacks, but full mocked SignalR/WebSocket reconnect and resubscription integration tests have not yet been added.
+- Validates candle timestamps and OHLC envelopes; rejects invalid bars, sorts timestamps and removes duplicates.
+- Detects missing intervals for 1m, 5m, 15m, 30m, 1h, 4h and 1d without fabricating candles.
+- Calculates per-series quality reports: received, accepted, rejected, duplicates, gaps, latest candle age and GOOD/CHECK/POOR/EMPTY classification.
+- Applies instrument-aware FX weekend closure handling. The fallback follows New York 17:00 and adjusts for daylight-saving time. Provider-reported market state takes precedence. Unknown sessions remain UNKNOWN rather than being assumed open.
+- Treats supported crypto instruments as continuously traded for fallback session classification.
+- Repairs live candle gaps from the same provider's historical endpoint, validates recovered candles and emits them in chronological order.
+- Resynchronises history after both BiQuote SignalR reconnects and Kraken WebSocket reconnects.
+- Added mocked provider reconnect tests verifying candle resubscription and history-resync callbacks for both providers.
+- Recovered candles are cached; live provider metadata is preserved when forwarding candles to the chart.
+- IndexedDB cache now has schema version 3, a per-series retention limit, explicit close lifecycle, and quota recovery. On a quota exception it removes the oldest 20% of cache records (ordered by cache time and candle time) and retries the write once. If the retry fails, the error is surfaced.
+- Added cache tests for persistence, ordering, duplicate timestamp replacement, per-series trimming, unavailable storage and simulated quota recovery.
+- The terminal displays per-symbol/timeframe candle quality, local-cache health, browser online/offline state and available browser storage.
+- Closed markets are displayed separately from stale feeds.
+- GitHub Actions run #120 passed TypeScript, all 27 unit tests, production build and production-bundle upload for commit `8fb72540b621d53b6dcccc613d028d770eaa8e9e`.
 
-## Still required for Checkpoint 4
-- Quote heartbeat and stale thresholds calibrated by market session.
-- Mocked SignalR/WebSocket reconnect and resubscription integration tests.
-- Cache integrity, quota exhaustion and storage failure tests.
-- Browser/mobile network validation and real provider observation.
-- Surface per-series quality reports and unresolved recovery state in the UI.
-- Validate recovery behaviour with live provider data, including FX market closures and crypto continuous trading.
+## Known limitations
+
+- Recovery never invents candles. If the provider returns incomplete history or a request fails, the live candle is still forwarded and the missing range may remain unresolved.
+- BiQuote and Kraken history limits constrain a single repair request (500 and 720 candles respectively).
+- The FX fallback handles the weekly weekend boundary and US daylight-saving shifts, but not every market holiday or broker-specific session. Provider market state should be preferred.
+- Metals and index CFD sessions are not inferred from a generic schedule; they remain UNKNOWN unless the provider reports a state.
+- Quote freshness thresholds are conservative fallback heuristics, not an exchange SLA.
+- Automated reconnect tests use mocked transports. They verify our resubscription and recovery logic, not the availability or behaviour of the live third-party services.
+- Live provider observation from the deployed app and Android mobile-network testing remain outstanding. The repository is not yet deployed to an HTTPS origin for a real install-and-network-switch test.
 
 ## Completion status
-Partial implementation. Automated code checks pass, but Checkpoint 4 is not complete until the remaining integration, storage, market-session and live-device checks are implemented and tested.
+
+**Automated implementation and CI verification: complete.**
+
+**Checkpoint 4 overall: pending manual live-provider and Android validation.** Do not mark the checkpoint fully complete until the device checklist in `research/CHECKPOINT_4_DEVICE_VALIDATION.md` has been executed against the hosted app and its observations recorded.
