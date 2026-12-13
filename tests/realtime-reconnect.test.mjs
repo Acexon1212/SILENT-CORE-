@@ -24,7 +24,7 @@ class FakeHubConnection {
     for (const callback of this.reconnecting) callback(new Error('test disconnect'));
   }
   async triggerReconnected() {
-    this.state = 1;
+    this.state = 'Connected';
     for (const callback of this.reconnected) await callback('test connection id');
   }
 }
