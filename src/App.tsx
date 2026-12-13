@@ -137,7 +137,7 @@ export default function App() {
     setSymbol(nextSymbol);
     widget.current?.setSymbol(nextSymbol, providerForSymbol(nextSymbol));
   }
-  function chooseInterval(nextInterval: CandleInterval) { setInterval(nextInterval); widget.current?.setInterval(nextInterval); }
+  function chooseInterval(nextInterval: CandleInterval) { setInterval(nextInterval); setDataQuality(null); widget.current?.setInterval(nextInterval); }
   async function install() {
     if (!installPrompt) return;
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
