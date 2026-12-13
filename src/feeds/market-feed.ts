@@ -7,6 +7,7 @@ import { getKrakenQuote, KrakenFeed } from './kraken';
 import { CandleCache } from './bar-cache';
 import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
 import { sanitizeBars, type BarQualityReport } from './data-quality.js';
+import { createBarRecovery } from './bar-recovery.js';
 export { providerForSymbol, providerLabel } from './provider-routing.js';
 export type { MarketProviderId } from './provider-routing.js';
 
@@ -20,6 +21,7 @@ export class MultiProviderFeed implements DataFeed {
   private readonly lastCacheWrite = new Map<string, number>();
   private activeSymbol = 'EURUSD';
   private readonly qualityReports = new Map<string, BarQualityReport>();
+  private readonly lastBarTimes = new Map<string, number>();
 
   getDataQuality(symbol: string, interval: string): BarQualityReport | null {
     return this.qualityReports.get(`${providerForSymbol(symbol)}|${symbol.toUpperCase()}|${interval}`) ?? null;
@@ -36,7 +38,10 @@ export class MultiProviderFeed implements DataFeed {
       if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars).catch(() => undefined);
     } catch (error) {
       const cached = await this.readCache(providerId, request);
-      if (cached.length) return cached;
+      if (cached.length) {
+        this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, cached[cached.length - 1].time);
+        return cached;
+      }
       throw error;
     }
 
@@ -46,10 +51,14 @@ export class MultiProviderFeed implements DataFeed {
     for (const bar of liveBars) combined.set(bar.time, bar);
     const result = sanitizeBars([...combined.values()], request.interval);
     this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
-    return result.bars
+    const visibleBars = result.bars
       .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
         (request.to === undefined || bar.time <= request.to))
       .slice(-Math.max(1, Math.min(request.countBack ?? 500, 12000)));
+    if (visibleBars.length) {
+      this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, visibleBars[visibleBars.length - 1].time);
+    }
+    return visibleBars;
   }
 
   async searchSymbols(request: SymbolSearchRequest): Promise<SymbolMatch[]> {
@@ -70,14 +79,37 @@ export class MultiProviderFeed implements DataFeed {
   ): UnsubscribeFn {
     const providerId = providerForSymbol(request.symbol);
     const seriesKey = [providerId, request.symbol.toUpperCase(), request.interval].join('|');
-    return this.provider(request.symbol).subscribeBars(request, (bar, meta) => {
-      const lastWrite = this.lastCacheWrite.get(seriesKey) ?? 0;
-      if (Date.now() - lastWrite >= 5000) {
-        this.lastCacheWrite.set(seriesKey, Date.now());
-        void this.cache.save(providerId, request.symbol, request.interval, [bar]).catch(() => undefined);
-      }
-      onBar(bar, meta);
-    }, options);
+    const recovery = createBarRecovery({
+      interval: request.interval,
+      fetchHistory: ({ from, to, countBack }) => this.provider(request.symbol).getBars({
+        ...request, from, to, countBack,
+      }),
+      onBar: (bar) => {
+        const lastWrite = this.lastCacheWrite.get(seriesKey) ?? 0;
+        if (Date.now() - lastWrite >= 5000 || bar.time < (this.lastBarTimes.get(seriesKey) ?? Infinity)) {
+          this.lastCacheWrite.set(seriesKey, Date.now());
+          void this.cache.save(providerId, request.symbol, request.interval, [bar]).catch(() => undefined);
+        }
+        const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
+        if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
+        onBar(bar);
+      },
+      onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
+    });
+    const lastKnown = this.lastBarTimes.get(seriesKey);
+    if (lastKnown !== undefined) recovery.seed(lastKnown);
+    const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar) => {
+      void recovery.push(bar);
+    }, {
+      ...options,
+      onResync: () => {
+        void recovery.resync().finally(() => options?.onResync?.());
+      },
+    });
+    return () => {
+      recovery.close();
+      stopProvider();
+    };
   }
 
   subscribeQuote(symbol: string, listener: (quote: Quote) => void): UnsubscribeFn {
