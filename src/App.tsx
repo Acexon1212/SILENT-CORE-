@@ -19,12 +19,28 @@ export default function App() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dataQuality, setDataQuality] = useState<{ symbol: string; interval: string; report: BarQualityReport } | null>(null);
   const [cacheHealth, setCacheHealth] = useState<CacheHealth | null>(null);
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
+  const [storageInfo, setStorageInfo] = useState<{ usage?: number; quota?: number } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'pine' | 'research'>('terminal');
   const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
+
+  useEffect(() => {
+    const online = () => setBrowserOnline(true);
+    const offline = () => setBrowserOnline(false);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    void navigator.storage?.estimate().then((estimate) => {
+      setStorageInfo({ usage: estimate.usage, quota: estimate.quota });
+    }).catch(() => setStorageInfo(null));
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+    };
+  }, []);
 
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); };
@@ -183,6 +199,8 @@ export default function App() {
           <span>Missing intervals <b>{dataQuality.report.gaps}</b></span>
           <span>Latest bar age <b>{dataQuality.report.latestBarAgeSeconds === null ? '—' : `${dataQuality.report.latestBarAgeSeconds}s`}</b></span>
           <span>Local cache <b>{cacheHealth?.state ?? 'CHECKING'}</b></span>
+          <span>Device network <b>{browserOnline ? 'ONLINE' : 'OFFLINE'}</b></span>
+          <span>Browser storage <b>{storageInfo?.quota ? `${Math.round((storageInfo.usage ?? 0) / 1048576)} / ${Math.round(storageInfo.quota / 1048576)} MB` : 'UNAVAILABLE'}</b></span>
         </div> : <p>Quality is reported after historical candles load for the selected instrument and timeframe.</p>}
         {cacheHealth?.state === 'DEGRADED' && <p>Local cache warning: {cacheHealth.detail ?? 'Storage is unavailable.'} Live data remains separate from cached data.</p>}
       </section>
