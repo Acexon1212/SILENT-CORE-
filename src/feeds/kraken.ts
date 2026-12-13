@@ -327,6 +327,8 @@ class KrakenRealtime {
       this.send({ method: 'unsubscribe', params: { channel: 'trade', symbol: removeTrades } });
       removeTrades.forEach((value) => this.sentTrades.delete(value));
     }
+    if (this.quoteListeners.size || this.barListeners.size) this.armHeartbeatWatchdog(this.socket);
+    else this.clearHeartbeatWatchdog();
   }
   private handleMessage(raw: string): void {
     let frame: KrakenFrame;
