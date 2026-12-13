@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createWidget } from 'openalgo-charts/widget';
 import 'openalgo-charts/indicators';
 import { type CandleInterval, type Quote } from './feeds/biquote';
-import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel } from './feeds/market-feed';
+import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 
@@ -18,6 +18,7 @@ export default function App() {
   const [interval, setInterval] = useState<CandleInterval>('5m');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dataQuality, setDataQuality] = useState<{ symbol: string; interval: string; report: BarQualityReport } | null>(null);
+  const [cacheHealth, setCacheHealth] = useState<CacheHealth | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -40,7 +41,7 @@ export default function App() {
     if (!chartHost.current || widget.current) return;
     const marketFeed = new MultiProviderFeed((qualitySymbol, qualityInterval, report) => {
       setDataQuality({ symbol: qualitySymbol, interval: qualityInterval, report });
-    });
+    }, setCacheHealth);
     feed.current = marketFeed;
     const instance = createWidget(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
@@ -181,7 +182,9 @@ export default function App() {
           <span>Duplicates <b>{dataQuality.report.duplicates}</b></span>
           <span>Missing intervals <b>{dataQuality.report.gaps}</b></span>
           <span>Latest bar age <b>{dataQuality.report.latestBarAgeSeconds === null ? '—' : `${dataQuality.report.latestBarAgeSeconds}s`}</b></span>
+          <span>Local cache <b>{cacheHealth?.state ?? 'CHECKING'}</b></span>
         </div> : <p>Quality is reported after historical candles load for the selected instrument and timeframe.</p>}
+        {cacheHealth?.state === 'DEGRADED' && <p>Local cache warning: {cacheHealth.detail ?? 'Storage is unavailable.'} Live data remains separate from cached data.</p>}
       </section>
     </section>
     <section className="indicator-categories">
