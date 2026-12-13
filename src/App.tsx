@@ -70,6 +70,7 @@ export default function App() {
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [storageInfo, setStorageInfo] = useState<{ usage?: number; quota?: number } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [analysis, setAnalysis] = useState<AnalysisSnapshot | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -213,6 +214,11 @@ export default function App() {
     pineSeries.current.forEach((series) => series.remove());
     pineSeries.current = [];
     if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -586,10 +592,20 @@ export default function App() {
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
   }
 
+  const liveQuoteHealth = quote ? quoteFreshness(quote, clockNow) : null;
+  const visibleFeedState: FeedState = liveQuoteHealth?.state === 'CLOSED'
+    ? 'CLOSED'
+    : liveQuoteHealth?.stale ? 'STALE' : feedState;
+  const visibleMessage = liveQuoteHealth?.state === 'CLOSED'
+    ? `MARKET CLOSED — last provider quote from ${quote?.timestamp ? new Date(quote.timestamp).toLocaleString() : 'unknown time'}; quote age ${liveQuoteHealth.ageSeconds}s.`
+    : liveQuoteHealth?.stale
+      ? `QUOTE STALE — no fresh provider update; last quote age ${liveQuoteHealth.ageSeconds}s.`
+      : message;
+
   return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' ? 'analysis-active' : ''}`}>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
-      <div className="header-actions"><span className={`status-dot ${feedState.toLowerCase()}`}></span><span className="status-label">{feedState}</span>
+      <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
         {installPrompt && <button className="install-button" onClick={install}>INSTALL APP</button>}
         {installed && <span className="installed-label">INSTALLED</span>}
       </div>
@@ -607,7 +623,8 @@ export default function App() {
       <div><span className="eyebrow">MID PRICE</span><strong>{quote ? quote.mid.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—'}</strong></div>
       <div><span className="eyebrow">BID / ASK</span><strong>{quote ? `${quote.bid} / ${quote.ask}` : '—'}</strong></div>
       <div><span className="eyebrow">SPREAD</span><strong>{quote ? quote.spread : '—'}</strong></div>
-      <div><span className="eyebrow">QUOTE AGE</span><strong>{quote ? `${quote.quoteAgeSeconds}s` : '—'}</strong></div>
+      <div><span className="eyebrow">QUOTE AGE</span><strong>{liveQuoteHealth ? `${liveQuoteHealth.ageSeconds}s` : '—'}</strong></div>
+      <div><span className="eyebrow">MARKET SESSION</span><strong>{liveQuoteHealth?.state ?? 'UNKNOWN'}</strong></div>
     </section>
     <div className="watchlist-wrap">
       <nav className="watchlist-filters" aria-label="Watchlist market groups">
@@ -622,7 +639,7 @@ export default function App() {
         <div className="intervals" aria-label="Chart timeframe">{intervals.map((value) => <button key={value} className={interval === value ? 'active' : ''} onClick={() => chooseInterval(value)}>{value.toUpperCase()}</button>)}</div>
       </div>
       <div className="chart-host" ref={chartHost} />
-      <div className="feed-note"><span>{message}</span><span>MARKET DATA BY {providerLabel(symbol)} · READ ONLY · NO EXECUTION</span></div>
+      <div className="feed-note"><span>{visibleMessage}</span><span>MARKET DATA BY {providerLabel(symbol)} · READ ONLY · NO EXECUTION</span></div>
       <section className="data-quality-panel" aria-live="polite">
         <div className="quality-heading"><strong>CANDLE DATA QUALITY</strong><span>{dataQuality && dataQuality.symbol === symbol && dataQuality.interval === interval ? dataQuality.report.quality : 'WAITING FOR HISTORY'}</span></div>
         {dataQuality && dataQuality.symbol === symbol && dataQuality.interval === interval ? <div className="quality-metrics">
