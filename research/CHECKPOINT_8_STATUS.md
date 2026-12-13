@@ -12,8 +12,7 @@
 
 ## Important boundaries
 - The catalogue endpoint is a recent-quote discovery catalogue, not a guarantee of live quotes at this instant or historical coverage on every timeframe.
-- The currently configured Kraken routing still supports only BTCUSD, ETHUSD and SOLUSD. Additional crypto instruments discovered in BiQuote are treated as BiQuote candidates unless provider routing is explicitly expanded and verified.
-- Kraken's complete AssetPairs catalogue is not yet integrated into this UI; do not label the current list as all Kraken markets.
+- Crypto catalogue entries are sourced from BiQuote and remain candidates until quote and OHLC history are verified for each required timeframe.
 - Instrument classifications are heuristic because provider metadata categories may vary. Confirm the instrument and source before analysis.
 - Scan selection cap is 12 to control provider load. It does not mean the provider only offers 12 instruments.
 - Evidence agreement is not win probability or a backtested edge. ALIGNED is not an entry instruction.
