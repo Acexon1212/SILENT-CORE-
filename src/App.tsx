@@ -216,6 +216,35 @@ export default function App() {
 
   useEffect(() => {
     if (!symbol || !feed.current) return;
+    let alive = true;
+    const currentFeed = feed.current;
+    const frames = ['4h', '1h', '15m', '5m'] as const;
+    const refreshConfluence = async () => {
+      try {
+        const entries = await Promise.all(frames.map(async (timeframe) => {
+          const bars = await currentFeed.getBars({
+            symbol, exchange: providerForSymbol(symbol), interval: timeframe,
+            countBack: 250, noCache: true,
+          });
+          return [timeframe, buildAnalysisSnapshot(bars)] as const;
+        }));
+        if (!alive) return;
+        setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries)));
+        setConfluenceError(null);
+      } catch (error) {
+        if (!alive) return;
+        setConfluence(null);
+        setConfluenceError(error instanceof Error ? error.message : 'Multi-timeframe history unavailable.');
+      }
+    };
+    setConfluence(null);
+    void refreshConfluence();
+    const timer = window.setInterval(() => { void refreshConfluence(); }, 15_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [symbol]);
+
+  useEffect(() => {
+    if (!symbol || !feed.current) return;
     const controller = new AbortController();
     let alive = true;
     const currentFeed = feed.current;
