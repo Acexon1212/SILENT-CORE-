@@ -106,3 +106,21 @@
 .confluence-meter span{font-size:8px;letter-spacing:.6px;color:#8192a5}
 .confluence-meter b{color:#dbe6f0;font-size:10px;margin-left:5px}
 @media(max-width:420px){.confluence-frames{grid-template-columns:repeat(2,minmax(0,1fr))}.confluence-meter{flex-direction:column;gap:7px}}
+
+
+/* Dedicated live-analysis workspace and interactive section controls */
+.analysis-readout{margin-top:14px}
+.analysis-tabs{display:flex;gap:7px;overflow-x:auto;padding:12px 0 14px;scrollbar-width:thin}
+.analysis-tabs button{flex:1 0 auto;min-height:38px;padding:9px 12px;border:1px solid #29394a;border-radius:5px;background:#101a27;color:#9eafc2;font-size:10px;font-weight:700;letter-spacing:.06em;white-space:nowrap}
+.analysis-tabs button.active{background:#172b40;border-color:#5484b3;color:#e2efff}
+.analysis-hidden{display:none!important}
+.analysis-workspace{overflow-x:hidden}
+.analysis-workspace .readout-grid{margin-top:12px}
+.analysis-workspace .readout-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.analysis-workspace .readout-status{font-size:9px;letter-spacing:.1em;color:#a8c5df;border:1px solid #34485d;border-radius:4px;padding:6px 8px}
+@media (orientation:landscape) and (max-height:600px){
+  .app-shell.analysis-active .workspace-nav{display:flex!important;flex:0 0 auto;padding:5px 8px;gap:5px}
+  .app-shell.analysis-active .workspace-nav button{padding:6px 9px;font-size:9px}
+  .app-shell.analysis-active .analysis-workspace{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;padding:10px 12px}
+}
+@media(max-width:420px){.analysis-tabs{gap:5px}.analysis-tabs button{padding:8px 10px;font-size:9px}.analysis-workspace .readout-heading h3{font-size:14px}}
