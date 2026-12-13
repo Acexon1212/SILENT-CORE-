@@ -21,6 +21,13 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 }
 
 export class CandleCache {
+  private readonly maxBarsPerSeries: number;
+  private readonly trimAfterWrites: number;
+  constructor(maxBarsPerSeries = MAX_BARS_PER_SERIES, trimAfterWrites = 100) {
+    this.maxBarsPerSeries = Math.max(1, maxBarsPerSeries);
+    this.trimAfterWrites = Math.max(1, trimAfterWrites);
+  }
+
   private database: Promise<IDBDatabase> | null = null;
   private readonly writesSinceTrim = new Map<string, number>();
 
@@ -71,7 +78,7 @@ export class CandleCache {
     }
     await transactionDone(transaction);
     const writes = (this.writesSinceTrim.get(seriesKey) ?? 0) + saved;
-    if (writes >= 100) {
+    if (writes >= this.trimAfterWrites) {
       this.writesSinceTrim.set(seriesKey, 0);
       await this.trim(db, seriesKey);
     } else {
@@ -116,7 +123,7 @@ export class CandleCache {
         const cursor = request.result;
         if (!cursor) { resolve(); return; }
         count += 1;
-        if (count > MAX_BARS_PER_SERIES) cursor.delete();
+        if (count > this.maxBarsPerSeries) cursor.delete();
         cursor.continue();
       };
       request.onerror = () => reject(request.error ?? new Error('Could not trim local candle cache.'));
