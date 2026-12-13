@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sma, ema, rsi, macd, bollinger, atr, detectPivots, detectFairValueGaps, premiumDiscount, buildAnalysisSnapshot } from '../src/indicators/engine.js';
+const bars = Array.from({length:100},(_,i)=>{const close=100+i*.4+Math.sin(i/3)*2;return {time:i*60,open:close-.3,high:close+1,low:close-1,close,volume:100+i};});
+test('SMA and EMA produce null warmup and finite values',()=>{assert.equal(sma([1,2,3,4],3)[1],null);assert.equal(sma([1,2,3,4],3)[3],3);assert.equal(ema([1,2,3,4],3)[1],null);assert.ok(Number.isFinite(ema([1,2,3,4],3)[3]));});
+test('RSI handles gains, losses and flat series',()=>{assert.equal(rsi(Array(20).fill(5),14).at(-1),50);assert.equal(rsi(Array.from({length:20},(_,i)=>i),14).at(-1),100);assert.equal(rsi(Array.from({length:20},(_,i)=>20-i),14).at(-1),0);});
+test('MACD and Bollinger outputs are aligned to input length',()=>{assert.equal(macd(bars.map(b=>b.close)).histogram.length,bars.length);const bb=bollinger(bars.map(b=>b.close));assert.equal(bb.upper.length,bars.length);assert.ok(bb.upper.at(-1)>bb.lower.at(-1));});
+test('ATR is non-negative and pivots require right-side confirmation',()=>{assert.ok(atr(bars,14).at(-1)>=0);const p=detectPivots(bars,2,2);assert.ok(p.highs.every(x=>x.index<=bars.length-3));});
+test('FVG detection records direction and mitigation state',()=>{const sample=[{time:0,open:10,high:11,low:9,close:10},{time:60,open:10,high:12,low:10,close:11},{time:120,open:13,high:15,low:13,close:14},{time:180,open:13,high:14,low:10,close:11}];const gaps=detectFairValueGaps(sample);assert.equal(gaps[0].direction,'bullish');assert.equal(gaps[0].mitigated,true);});
+test('premium/discount range is derived from supplied bars',()=>{const result=premiumDiscount(bars,20);assert.equal(result.high,Math.max(...bars.slice(-20).map(b=>b.high)));assert.ok(['premium','discount','equilibrium'].includes(result.zone));});
+test('analysis snapshot rejects empty history and exposes technical/institutional layers',()=>{assert.equal(buildAnalysisSnapshot([]).ready,false);const result=buildAnalysisSnapshot(bars);assert.equal(result.bars,100);assert.equal(result.ready,true);assert.ok('rsi14'in result.technical);assert.ok(Array.isArray(result.institutional.fairValueGaps));});
