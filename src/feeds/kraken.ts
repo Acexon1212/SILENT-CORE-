@@ -203,7 +203,7 @@ class KrakenRealtime {
     if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(payload));
   }
   private syncSubscriptions(): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    if (this.socket?.readyState !== 1) return;
     const activeQuotes = new Set([...this.quoteListeners.keys()].map((key) => pairFor(key)?.ws).filter((v): v is string => !!v));
     const addQuotes = [...activeQuotes].filter((value) => !this.sentQuotes.has(value));
     const removeQuotes = [...this.sentQuotes].filter((value) => !activeQuotes.has(value));
