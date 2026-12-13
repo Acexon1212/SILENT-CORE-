@@ -81,6 +81,8 @@ test('Kraken WebSocket reconnects on missed application heartbeats and restores 
   globalThis.window = {
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
   };
   try {
     const feed = new KrakenFeed((url) => {
@@ -141,6 +143,8 @@ test('Kraken trade ticks continue a seeded candle without resetting its open or 
   globalThis.window = {
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
   };
   try {
     let socket;
