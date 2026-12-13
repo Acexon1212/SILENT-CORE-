@@ -16,9 +16,9 @@ export function createBarRecovery({ interval, fetchHistory, onBar, onError = () 
   let closed = false;
   let queue = Promise.resolve();
 
-  const emit = (bar) => {
+  const emit = (bar, meta, recovered = false) => {
     if (closed) return;
-    onBar(bar);
+    onBar(bar, meta, recovered);
     if (lastTime === null || bar.time > lastTime) lastTime = bar.time;
   };
 
@@ -41,24 +41,24 @@ export function createBarRecovery({ interval, fetchHistory, onBar, onError = () 
     seed(time) {
       if (lastTime === null && Number.isFinite(time)) lastTime = time;
     },
-    push(bar) {
+    push(bar, meta) {
       return enqueue(async () => {
         if (closed || !bar || !Number.isFinite(bar.time)) return;
-        if (lastTime === null || !step) { emit(bar); return; }
+        if (lastTime === null || !step) { emit(bar, meta, false); return; }
         if (bar.time < lastTime) return;
-        if (bar.time === lastTime) { onBar(bar); return; }
+        if (bar.time === lastTime) { onBar(bar, meta, false); return; }
         const missing = Math.round((bar.time - lastTime) / step) - 1;
         if (missing > 0 && (bar.time - lastTime) > step * 1.5) {
           try {
             const repaired = await repair(lastTime + step, bar.time - step);
             for (const historical of repaired) {
-              if (historical.time > lastTime && historical.time < bar.time) emit(historical);
+              if (historical.time > lastTime && historical.time < bar.time) emit(historical, undefined, true);
             }
           } catch (error) {
             onError(error instanceof Error ? error : new Error(String(error)));
           }
         }
-        if (!closed) emit(bar);
+        if (!closed) emit(bar, meta, false);
       });
     },
     resync(toTime = Math.floor(Date.now() / 1000)) {
