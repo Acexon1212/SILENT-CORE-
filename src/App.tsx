@@ -669,7 +669,7 @@ export default function App() {
 
         {activeWorkspace === 'pine' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">PINE SCRIPT-COMPATIBLE RUNTIME</span><h1>Pine Lab</h1></div><span className="muted">{pineStatus}</span></div>
-      <p className="workspace-copy">Run a supported indicator against the active chart's current BiQuote candles. Results are computed locally in a disposable worker. Chart overlays, inputs and live recalculation are the next integration stage.</p>
+      <p className="workspace-copy">Run a supported indicator against the active chart's current BiQuote candles. Results are computed locally in a worker to keep the chart responsive. This is not a hardened security sandbox; only run scripts you trust. Chart overlays, inputs and live recalculation are the next integration stage.</p>
       <label className="editor-label" htmlFor="pine-source">SCRIPT SOURCE</label>
       <textarea id="pine-source" className="pine-editor" spellCheck={false} value={pineDraft} onChange={(event) => setPineDraft(event.target.value)} />
       <div className="workspace-actions">
