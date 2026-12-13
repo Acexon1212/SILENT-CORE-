@@ -2,7 +2,7 @@ import type { Bar } from 'openalgo-charts';
 
 type CachedBar = Bar & { id: string; seriesKey: string; provider: string; symbol: string; interval: string; cachedAt: number };
 const DB_NAME = 'silent-core-market-cache';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'bars';
 const MAX_BARS_PER_SERIES = 12000;
 
@@ -44,11 +44,12 @@ export class CandleCache {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const store = db.createObjectStore(STORE, { keyPath: 'id' });
-          store.createIndex('seriesKey', 'seriesKey', { unique: false });
-          store.createIndex('seriesTime', ['seriesKey', 'time'], { unique: true });
-        }
+        const store = db.objectStoreNames.contains(STORE)
+          ? request.transaction!.objectStore(STORE)
+          : db.createObjectStore(STORE, { keyPath: 'id' });
+        if (!store.indexNames.contains('seriesKey')) store.createIndex('seriesKey', 'seriesKey', { unique: false });
+        if (!store.indexNames.contains('seriesTime')) store.createIndex('seriesTime', ['seriesKey', 'time'], { unique: true });
+        if (!store.indexNames.contains('cachedAt')) store.createIndex('cachedAt', 'cachedAt', { unique: false });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error('Could not open local candle cache.'));
@@ -65,18 +66,14 @@ export class CandleCache {
     if (!bars.length) return;
     const db = await this.open();
     const seriesKey = this.key(provider, symbol, interval);
-    const transaction = db.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    let saved = 0;
-    for (const bar of bars) {
-      if (!Number.isFinite(bar.time) || ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) continue;
-      const cached: CachedBar = {
-        ...bar, id: `${seriesKey}:${bar.time}`, seriesKey, provider, symbol, interval, cachedAt: Date.now(),
-      };
-      store.put(cached);
-      saved += 1;
+    let saved: number;
+    try {
+      saved = await this.writeRows(db, seriesKey, provider, symbol, interval, bars);
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+      await this.pruneOldest(db);
+      saved = await this.writeRows(db, seriesKey, provider, symbol, interval, bars);
     }
-    await transactionDone(transaction);
     const writes = (this.writesSinceTrim.get(seriesKey) ?? 0) + saved;
     if (writes >= this.trimAfterWrites) {
       this.writesSinceTrim.set(seriesKey, 0);
@@ -105,6 +102,50 @@ export class CandleCache {
       .sort((a, b) => a.time - b.time)
       .slice(-Math.max(1, countBack))
       .map(({ id: _id, seriesKey: _series, provider: _provider, symbol: _symbol, interval: _interval, cachedAt: _cachedAt, ...bar }) => bar);
+  }
+
+  private async writeRows(db: IDBDatabase, seriesKey: string, provider: string, symbol: string, interval: string, bars: Bar[]): Promise<number> {
+    const transaction = db.transaction(STORE, 'readwrite');
+    const done = transactionDone(transaction);
+    const store = transaction.objectStore(STORE);
+    let saved = 0;
+    try {
+      for (const bar of bars) {
+        if (!Number.isFinite(bar.time) || ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) continue;
+        const cached: CachedBar = {
+          ...bar, id: `${seriesKey}:${bar.time}`, seriesKey, provider, symbol, interval, cachedAt: Date.now(),
+        };
+        store.put(cached);
+        saved += 1;
+      }
+    } catch (error) {
+      transaction.abort();
+      await done.catch(() => undefined);
+      throw error;
+    }
+    await done;
+    return saved;
+  }
+
+  private async pruneOldest(db: IDBDatabase): Promise<void> {
+    const transaction = db.transaction(STORE, 'readwrite');
+    const done = transactionDone(transaction);
+    const store = transaction.objectStore(STORE);
+    const count = await requestResult(store.count());
+    const removeCount = Math.max(1, Math.ceil(count * 0.2));
+    let removed = 0;
+    await new Promise<void>((resolve, reject) => {
+      const request = store.index('cachedAt').openCursor(null, 'next');
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor || removed >= removeCount) { resolve(); return; }
+        cursor.delete();
+        removed += 1;
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error ?? new Error('Could not reclaim local cache storage.'));
+    });
+    await done;
   }
 
   private key(provider: string, symbol: string, interval: string): string {
