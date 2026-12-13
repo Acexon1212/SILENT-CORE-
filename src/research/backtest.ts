@@ -54,8 +54,9 @@ function metricsForRange(
 
   const equityAt = (price: number) => quantity > 0 ? quantity * price * sellCost * (1 - fee) : cash;
   for (let i = start; i < end - 1; i += 1) {
-    const crossUp = fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
-    const crossDown = fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
+    const warmedUp = i >= config.slowLength * 3;
+    const crossUp = warmedUp && fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
+    const crossDown = warmedUp && fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
     const nextOpen = bars[i + 1].open;
     if (quantity === 0 && crossUp) {
       const fill = nextOpen * buyCost;
