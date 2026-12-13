@@ -62,10 +62,10 @@ class BiQuoteRealtime {
   private syncPromise: Promise<void> | null = null;
   private disposed = false;
   private status: FeedStatus = 'connecting';
-  constructor() {
-    this.connection = new signalR.HubConnectionBuilder().withUrl(HUB)
-      .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-      .configureLogging(signalR.LogLevel.Warning).build();
+  constructor(connectionFactory: () => signalR.HubConnection = () => new signalR.HubConnectionBuilder().withUrl(HUB)
+    .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+    .configureLogging(signalR.LogLevel.Warning).build()) {
+    this.connection = connectionFactory();
     this.connection.on('ReceiveTick', (payload: TickPayload) => {
       const quote = mapTick(payload); if (!quote) return;
       for (const listener of this.tickListeners.get(quote.symbol) ?? []) listener(quote);
@@ -142,7 +142,10 @@ class BiQuoteRealtime {
 }
 
 export class BiQuoteFeed implements DataFeed {
-  private readonly realtime = new BiQuoteRealtime();
+  private readonly realtime: BiQuoteRealtime;
+  constructor(connectionFactory?: () => signalR.HubConnection) {
+    this.realtime = new BiQuoteRealtime(connectionFactory);
+  }
   async getBars(request: BarsRequest): Promise<Bar[]> {
     const url = new URL(`${API}/${encodeURIComponent(request.symbol)}/ohlc`);
     url.searchParams.set('interval', request.interval);
