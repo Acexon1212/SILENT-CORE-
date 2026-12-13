@@ -20,6 +20,9 @@ test('backtest uses chronological development, validation and untouched test ran
  assert.equal(result.splits.test.trades,result.splits.test.tradesLog.length);
  assert.ok(result.splits.test.equityCurve.length >= result.splits.test.bars);
  assert.equal(result.splits.test.equityCurve.at(-1).equity,result.splits.test.finalEquity);
+ assert.equal(result.splits.test.drawdownCurve.length,result.splits.test.equityCurve.length);
+ assert.equal(result.walkForward.length,3);
+ assert.ok(result.walkForward.every((fold)=>fold.bars>=20));
  assert.equal(result.assumptions.some(x=>x.includes('no parameter optimization')),true);
 });
 
