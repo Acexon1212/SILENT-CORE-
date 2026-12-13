@@ -2,7 +2,7 @@ import type { Bar } from 'openalgo-charts';
 
 type CachedBar = Bar & { id: string; seriesKey: string; provider: string; symbol: string; interval: string; cachedAt: number };
 const DB_NAME = 'silent-core-market-cache';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = 'bars';
 const MAX_BARS_PER_SERIES = 12000;
 
@@ -52,6 +52,7 @@ export class CandleCache {
         if (!store.indexNames.contains('seriesKey')) store.createIndex('seriesKey', 'seriesKey', { unique: false });
         if (!store.indexNames.contains('seriesTime')) store.createIndex('seriesTime', ['seriesKey', 'time'], { unique: true });
         if (!store.indexNames.contains('cachedAt')) store.createIndex('cachedAt', 'cachedAt', { unique: false });
+        if (!store.indexNames.contains('cachedAtTime')) store.createIndex('cachedAtTime', ['cachedAt', 'time'], { unique: false });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error('Could not open local candle cache.'));
@@ -137,7 +138,7 @@ export class CandleCache {
     const removeCount = Math.max(1, Math.ceil(count * 0.2));
     let removed = 0;
     await new Promise<void>((resolve, reject) => {
-      const request = store.index('cachedAt').openCursor(null, 'next');
+      const request = store.index('cachedAtTime').openCursor(null, 'next');
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor || removed >= removeCount) { resolve(); return; }
