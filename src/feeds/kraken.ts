@@ -109,6 +109,7 @@ export async function getKrakenQuote(symbol: string, signal?: AbortSignal): Prom
 
 class KrakenRealtime {
   private socket: WebSocket | null = null;
+  constructor(private readonly socketFactory: (url: string) => WebSocket = (url) => new WebSocket(url)) {}
   private readonly quoteListeners = new Map<string, Set<QuoteListener>>();
   private readonly barListeners = new Map<string, Set<BarListener>>();
   private readonly statusListeners = new Set<StatusListener>();
@@ -167,11 +168,11 @@ class KrakenRealtime {
     for (const listener of this.statusListeners) listener(status, detail);
   }
   private connect(): void {
-    if (this.disposed || typeof WebSocket === 'undefined') return;
-    if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) return;
+    if (this.disposed) return;
+    if (this.socket && (this.socket.readyState === 1 || this.socket.readyState === 0)) return;
     if (this.reconnectTimer !== null) { window.clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
     this.setStatus('connecting');
-    const socket = new WebSocket(SOCKET);
+    const socket = this.socketFactory(SOCKET);
     this.socket = socket;
     socket.onopen = () => {
       this.retryDelay = 1000;
@@ -199,7 +200,7 @@ class KrakenRealtime {
     };
   }
   private send(payload: object): void {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(payload));
+    if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(payload));
   }
   private syncSubscriptions(): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
@@ -276,7 +277,10 @@ class KrakenRealtime {
 }
 
 export class KrakenFeed implements DataFeed {
-  private readonly realtime = new KrakenRealtime();
+  private readonly realtime: KrakenRealtime;
+  constructor(socketFactory?: (url: string) => WebSocket) {
+    this.realtime = new KrakenRealtime(socketFactory);
+  }
 
   async getBars(request: BarsRequest): Promise<Bar[]> {
     const pair = pairFor(request.symbol);
