@@ -4,6 +4,7 @@ import 'openalgo-charts/indicators';
 import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
+import type { BarQualityReport } from './feeds/data-quality.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -16,6 +17,7 @@ export default function App() {
   const [symbol, setSymbol] = useState('EURUSD');
   const [interval, setInterval] = useState<CandleInterval>('5m');
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [dataQuality, setDataQuality] = useState<{ symbol: string; interval: string; report: BarQualityReport } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -36,7 +38,9 @@ export default function App() {
 
   useEffect(() => {
     if (!chartHost.current || widget.current) return;
-    const marketFeed = new MultiProviderFeed();
+    const marketFeed = new MultiProviderFeed((qualitySymbol, qualityInterval, report) => {
+      setDataQuality({ symbol: qualitySymbol, interval: qualityInterval, report });
+    });
     feed.current = marketFeed;
     const instance = createWidget(chartHost.current, {
       feed: marketFeed, symbol: 'EURUSD', exchange: 'BiQuote', interval: '5m',
@@ -128,6 +132,7 @@ export default function App() {
   }, [symbol]);
 
   function chooseSymbol(nextSymbol: string) {
+    setDataQuality(null);
     feed.current?.setActiveSymbol(nextSymbol);
     setSymbol(nextSymbol);
     widget.current?.setSymbol(nextSymbol, providerForSymbol(nextSymbol));
@@ -168,6 +173,16 @@ export default function App() {
       </div>
       <div className="chart-host" ref={chartHost} />
       <div className="feed-note"><span>{message}</span><span>MARKET DATA BY {providerLabel(symbol)} · READ ONLY · NO EXECUTION</span></div>
+      <section className="data-quality-panel" aria-live="polite">
+        <div className="quality-heading"><strong>CANDLE DATA QUALITY</strong><span>{dataQuality && dataQuality.symbol === symbol && dataQuality.interval === interval ? dataQuality.report.quality : 'WAITING FOR HISTORY'}</span></div>
+        {dataQuality && dataQuality.symbol === symbol && dataQuality.interval === interval ? <div className="quality-metrics">
+          <span>Accepted <b>{dataQuality.report.accepted}</b></span>
+          <span>Rejected <b>{dataQuality.report.rejected}</b></span>
+          <span>Duplicates <b>{dataQuality.report.duplicates}</b></span>
+          <span>Missing intervals <b>{dataQuality.report.gaps}</b></span>
+          <span>Latest bar age <b>{dataQuality.report.latestBarAgeSeconds === null ? '—' : `${dataQuality.report.latestBarAgeSeconds}s`}</b></span>
+        </div> : <p>Quality is reported after historical candles load for the selected instrument and timeframe.</p>}
+      </section>
     </section>
     <section className="indicator-categories">
       <div className="section-heading"><div><span className="eyebrow">ANALYSIS TOOLBOX</span><h2>Indicators</h2></div><span className="muted">Two categories · Shared chart</span></div>
