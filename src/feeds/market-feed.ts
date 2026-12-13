@@ -158,7 +158,6 @@ export class MultiProviderFeed implements DataFeed {
         provider, request.symbol, request.interval, request.from, request.to,
         Math.min(request.countBack ?? 12000, 12000),
       );
-      this.setCacheHealth();
       return rows;
     } catch (error) {
       this.setCacheHealth(error);
