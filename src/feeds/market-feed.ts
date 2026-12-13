@@ -40,7 +40,7 @@ export class MultiProviderFeed implements DataFeed {
     } catch (error) {
       const cached = await this.readCache(providerId, request);
       if (cached.length) {
-        const result = sanitizeBars(cached, request.interval);
+        const result = sanitizeBars(cached, request.interval, Date.now(), { symbol: request.symbol });
         this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
         this.onQuality?.(request.symbol, request.interval, result.report);
         if (result.bars.length) this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
@@ -53,7 +53,7 @@ export class MultiProviderFeed implements DataFeed {
     const combined = new Map<number, Bar>();
     for (const bar of cached) combined.set(bar.time, bar);
     for (const bar of liveBars) combined.set(bar.time, bar);
-    const result = sanitizeBars([...combined.values()], request.interval);
+    const result = sanitizeBars([...combined.values()], request.interval, Date.now(), { symbol: request.symbol });
     this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
     this.onQuality?.(request.symbol, request.interval, result.report);
     const visibleBars = result.bars
@@ -85,6 +85,7 @@ export class MultiProviderFeed implements DataFeed {
     const providerId = providerForSymbol(request.symbol);
     const seriesKey = [providerId, request.symbol.toUpperCase(), request.interval].join('|');
     const recovery = createBarRecovery({
+      symbol: request.symbol,
       interval: request.interval,
       fetchHistory: ({ from, to, countBack }) => this.provider(request.symbol).getBars({
         ...request, from, to, countBack,
