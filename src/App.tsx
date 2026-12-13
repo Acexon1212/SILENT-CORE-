@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createChartGrid } from 'openalgo-charts/widget';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
+import './indicators/register-smc';
 import { type CandleInterval, type Quote } from './feeds/biquote';
 import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
@@ -318,7 +319,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">ANALYSIS TOOLBOX</span><h2>Indicators</h2></div><span className="muted">Two categories · Shared chart</span></div>
       <div className="category-grid">
         <article className="category-card technical"><span className="category-icon">◫</span><div><h3>Technical Analysis</h3><p>Trend · Momentum · Volatility · Volume</p></div><button onClick={() => grid.current?.active().widget.openIndicatorPicker()}>OPEN STUDIES</button></article>
-        <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button onClick={() => document.getElementById('institutional-readout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>VIEW ANALYSIS</button></article>
+        <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button onClick={() => { grid.current?.active().widget.openIndicatorPicker(); document.getElementById('institutional-readout')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>OPEN SMC STUDIES</button></article>
       </div>
       <section className="indicator-readout" aria-live="polite">
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
