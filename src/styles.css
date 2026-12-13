@@ -13,7 +13,7 @@
 
 /* Phone chart sizing: portrait keeps the workspace; landscape becomes chart-first. */
 @media (max-width:700px) and (orientation:portrait) {
-  .chart-host { height:clamp(350px,56svh,640px); min-height:350px; max-height:640px; }
+  .chart-host { height:clamp(400px,62svh,700px); min-height:400px; max-height:700px; }
 }
 
 /* Landscape: remove duplicate page chrome and let the chart's touch controls take over. */
