@@ -51,7 +51,7 @@ export function quoteFreshness(quote, nowMs = Date.now(), thresholdSeconds = 60)
   // Provider age is a snapshot at receipt; advance it using the provider timestamp
   // so a quiet/closed market never leaves the displayed quote age frozen.
   const age = Number.isFinite(quote?.quoteAgeSeconds)
-    ? Math.max(0, quote.quoteAgeSeconds, timestampAge)
+    ? Math.max(0, quote.quoteAgeSeconds, Number.isFinite(timestampAge) ? timestampAge : 0)
     : timestampAge;
   const session = marketSession(quote?.symbol, quote?.marketState, nowMs);
   if (session === 'CLOSED') return { state: 'CLOSED', stale: false, ageSeconds: age };
