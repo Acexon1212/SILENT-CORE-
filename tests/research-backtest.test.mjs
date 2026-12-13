@@ -17,6 +17,9 @@ test('backtest uses chronological development, validation and untouched test ran
  assert.equal(result.splits.validation.bars,60);
  assert.equal(result.splits.test.bars,60);
  assert.ok(Number.isFinite(result.splits.test.netReturnPct));
+ assert.equal(result.splits.test.trades,result.splits.test.tradesLog.length);
+ assert.ok(result.splits.test.equityCurve.length >= result.splits.test.bars);
+ assert.equal(result.splits.test.equityCurve.at(-1).equity,result.splits.test.finalEquity);
  assert.equal(result.assumptions.some(x=>x.includes('no parameter optimization')),true);
 });
 
