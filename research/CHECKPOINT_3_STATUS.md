@@ -6,9 +6,8 @@ Date: 2026-12-13
 Research free/open-source market-data sources, inspect provider terms and capabilities, select an initial market-by-market provider route, build the first provider adapters, and establish provider-scoped local candle history.
 
 ## Implemented
-- BiQuote remains the selected source for FX, metals and index CFD instruments.
-- Kraken public REST and WebSocket v2 adapter added for BTCUSD, ETHUSD and SOLUSD spot pairs.
-- A provider router chooses the correct source for the selected instrument. Candles are not silently mixed between sources.
+- BiQuote is the sole configured market-data source for all supported instrument classes, including crypto where the provider exposes usable quotes and OHLC.
+- A single-provider router keeps quote, candle, history, and live subscriptions on the same source.
 - Quote snapshots, chart history, live quote subscriptions, live candle subscriptions and source labels route through the selected adapter.
 - IndexedDB candle cache added. Cache keys include provider, symbol and timeframe; each series is capped at 12,000 bars.
 - Cached bars are merged with recent source history, and cached bars can be returned when a source history request fails.
@@ -19,7 +18,6 @@ Research free/open-source market-data sources, inspect provider terms and capabi
 
 ## Documentation and licence review
 - BiQuote terms/docs reviewed for FX, metals, indices and cross-market coverage. Terms must be respected: no raw-feed resale or redistribution.
-- Kraken public REST and WebSocket documentation reviewed for exchange-native crypto spot ticker/OHLC.
 - CCXT MIT library and mouradski/price-aggregator-server MIT Go aggregator reviewed as possible future options.
 - PineTS v0.14.0, Vela PineTS, PineTS Studio, the OpenAlgo-PineTS example and PineTS CLI reviewed. Findings are in PINE_SCRIPT_RUNTIME_REVIEW.md.
 
@@ -34,9 +32,8 @@ Research free/open-source market-data sources, inspect provider terms and capabi
 - This verifies the build and provider routing unit tests, not actual provider connectivity or Android installation.
 
 ## Selected initial routing
-- BiQuote: FX, metals, index CFDs.
-- Kraken: crypto spot (initial explicit list BTCUSD, ETHUSD, SOLUSD).
-- Unknown/unverified symbols do not silently fall through to Kraken.
+- BiQuote: all supported FX, metals, indices, and provider-listed crypto instruments.
+- Unknown/unverified symbols are not assumed to have usable quotes or history; failed requests remain visible.
 - Local candle persistence supplements provider rolling history; it does not replace proper historical backfill.
 
 ## Not yet verified
