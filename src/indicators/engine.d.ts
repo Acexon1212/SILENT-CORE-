@@ -12,6 +12,14 @@ export interface AnalysisSnapshot {
     orderBlocks:Array<{direction:'bullish'|'bearish';low:number;high:number;formedAt:number;sourceTime:number;mitigated:boolean;mitigatedAt?:number}>;
     liquiditySweeps:Array<{direction:'bullish'|'bearish';level:number;time:number;confirmed:true}>;
     premiumDiscount:{high:number;low:number;equilibrium:number;close:number;zone:string}|null;
+    inverseFairValueGaps:Array<{direction:'bullish'|'bearish';low:number;high:number;formedAt:number;sourceTime:number;index:number;mitigated:boolean;mitigatedAt?:number}>;
+    balancedPriceRanges:Array<{low:number;high:number;formedAt:number;index:number;mitigated:boolean;mitigatedAt?:number}>;
+    displacement:Array<{direction:'bullish'|'bearish';index:number;time:number;high:number;low:number;body:number;atr:number;confirmed:true}>;
+    optimalTradeEntry:{direction:'bullish'|'bearish';swingStart:Pivot;swingEnd:Pivot;low:number;high:number;fib618:number;fib79:number;equilibrium:number;confirmed:true}|null;
+    sessions:Array<{name:string;date:string;high:number;low:number;startTime:number;endTime:number}>;
+    previousDayLevels:Array<{period:string;high:number;low:number;previousPeriod:string;startTime:number;confirmed:true}>;
+    previousWeekLevels:Array<{period:string;high:number;low:number;previousPeriod:string;startTime:number;confirmed:true}>;
+    previousMonthLevels:Array<{period:string;high:number;low:number;previousPeriod:string;startTime:number;confirmed:true}>;
   };
 }
 export function sma(values:number[],period:number):Array<number|null>;
@@ -35,5 +43,11 @@ export function detectFairValueGaps(bars:readonly OHLCVBar[],options?:Record<str
 export function detectEqualLevels(pivots:{highs:Pivot[];lows:Pivot[]},options?:{threshold?:number;lookback?:number}):NonNullable<AnalysisSnapshot['institutional']>['equalLevels'];
 export function detectOrderBlocks(bars:readonly OHLCVBar[],structure:NonNullable<AnalysisSnapshot['institutional']>['structure'],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['orderBlocks'];
 export function detectLiquiditySweeps(bars:readonly OHLCVBar[],pivots:{highs:Pivot[];lows:Pivot[]}):NonNullable<AnalysisSnapshot['institutional']>['liquiditySweeps'];
+export function detectInverseFairValueGaps(bars:readonly OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['inverseFairValueGaps'];
+export function detectBalancedPriceRanges(bars:readonly OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['balancedPriceRanges'];
+export function detectDisplacement(bars:readonly OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['displacement'];
+export function detectOptimalTradeEntry(bars:readonly OHLCVBar[],options?:Record<string,number>):NonNullable<AnalysisSnapshot['institutional']>['optimalTradeEntry'];
+export function detectSessionLevels(bars:readonly OHLCVBar[],options?:{sessions?:Array<{name:string;startHour:number;endHour:number}>}):NonNullable<AnalysisSnapshot['institutional']>['sessions'];
+export function detectPreviousPeriodLevels(bars:readonly OHLCVBar[],period?:'day'|'week'|'month'):NonNullable<AnalysisSnapshot['institutional']>['previousDayLevels'];
 export function premiumDiscount(bars:readonly OHLCVBar[],lookback?:number):NonNullable<AnalysisSnapshot['institutional']>['premiumDiscount'];
 export function buildAnalysisSnapshot(bars:readonly OHLCVBar[],options?:Record<string,any>):AnalysisSnapshot;
