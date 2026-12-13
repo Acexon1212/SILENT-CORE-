@@ -10,7 +10,7 @@ import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
-import { rankMarketScanRows, type MarketScanRow } from './analysis/market-scanner.js';
+import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
@@ -308,7 +308,7 @@ export default function App() {
       if (running) return;
       running = true; setScannerBusy(true); setScannerError(null);
       try {
-        const rows: MarketScanRow[] = [];
+        const rows: MarketScanInput[] = [];
         for (let index = 0; index < universe.length; index += 2) {
           const batch = universe.slice(index, index + 2);
           const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market }) => {
