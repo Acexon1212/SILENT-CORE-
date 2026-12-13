@@ -37,3 +37,13 @@ test('neutral evidence remains WAIT rather than inventing a direction',()=>{
   const result=buildMultiTimeframeConfluence({'4h':neutral,'1h':neutral,'15m':neutral,'5m':neutral});
   assert.equal(result.state,'WAIT');assert.equal(result.direction,'neutral');
 });
+
+test('a neutral lower timeframe cannot be treated as confirmation',()=>{
+  const mixed=snapshot();
+  mixed.technical.ema20=mixed.close; mixed.technical.ema50=mixed.close;
+  mixed.technical.rsi14=50; mixed.technical.macdHistogram=0;
+  mixed.institutional.structure.bias='neutral';
+  mixed.institutional.liquiditySweeps=[]; mixed.institutional.displacement=[];
+  const result=buildMultiTimeframeConfluence({'4h':snapshot(),'1h':snapshot(),'15m':snapshot(),'5m':mixed});
+  assert.equal(result.state,'WAIT');assert.match(result.reason,/15M\/5M confirmation/);
+});
