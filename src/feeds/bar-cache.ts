@@ -23,9 +23,11 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 export class CandleCache {
   private readonly maxBarsPerSeries: number;
   private readonly trimAfterWrites: number;
-  constructor(maxBarsPerSeries = MAX_BARS_PER_SERIES, trimAfterWrites = 100) {
+  private readonly databaseName: string;
+  constructor(maxBarsPerSeries = MAX_BARS_PER_SERIES, trimAfterWrites = 100, databaseName = DB_NAME) {
     this.maxBarsPerSeries = Math.max(1, maxBarsPerSeries);
     this.trimAfterWrites = Math.max(1, trimAfterWrites);
+    this.databaseName = databaseName;
   }
 
   private database: Promise<IDBDatabase> | null = null;
@@ -41,7 +43,7 @@ export class CandleCache {
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable.'));
     if (this.database) return this.database;
     const opening = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      const request = indexedDB.open(this.databaseName, DB_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result;
         const store = db.objectStoreNames.contains(STORE)
