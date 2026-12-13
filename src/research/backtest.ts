@@ -53,7 +53,7 @@ function metricsForRange(
   let maxDrawdown = 0;
 
   const equityAt = (price: number) => quantity > 0 ? quantity * price * sellCost * (1 - fee) : cash;
-  for (let i = start; i < end - 1; i += 1) {
+  for (let i = Math.max(start, 1); i < end - 1; i += 1) {
     const warmedUp = i >= config.slowLength * 3;
     const crossUp = warmedUp && fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
     const crossDown = warmedUp && fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
@@ -130,7 +130,7 @@ export function runEmaCrossoverResearch(barsInput: readonly ResearchBar[], confi
     config,
     totalBars: bars.length,
     splits: {
-      development: metricsForRange(bars, fast, slow, 1, developmentEnd, config),
+      development: metricsForRange(bars, fast, slow, 0, developmentEnd, config),
       validation: metricsForRange(bars, fast, slow, developmentEnd, validationEnd, config),
       test: metricsForRange(bars, fast, slow, validationEnd, bars.length, config),
     },
