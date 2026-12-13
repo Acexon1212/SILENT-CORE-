@@ -8,7 +8,7 @@ const BLOCKED_RUNTIME_IDENTIFIERS = /\b(?:globalThis|window|document|fetch|XMLHt
 
 export function validatePineIndicator(source: string): PinePolicyResult {
   if (typeof source !== 'string' || !source.trim()) return { ok: false, error: 'Enter a Pine Script indicator first.' };
-  if (source.length > PINE_MAX_SOURCE_LENGTH) return { ok: false, error: \`Script exceeds the \${PINE_MAX_SOURCE_LENGTH.toLocaleString()} character limit.\` };
+  if (source.length > PINE_MAX_SOURCE_LENGTH) return { ok: false, error: 'Script exceeds the ' + PINE_MAX_SOURCE_LENGTH.toLocaleString() + ' character limit.' };
   const version = source.match(/^\s*\/\/\s*@version\s*=\s*([56])\s*$/m);
   if (!version) return { ok: false, error: 'Add a supported version directive: //@version=5 or //@version=6.' };
   const executable = source.replace(/^\s*\/\/.*$/gm, '');
