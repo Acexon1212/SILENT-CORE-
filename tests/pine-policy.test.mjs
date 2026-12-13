@@ -12,6 +12,7 @@ test('rejects unversioned scripts, strategies, external imports and secondary da
   assert.equal(validatePineIndicator('//@version=6\nstrategy("No trades")').ok, false);
   assert.equal(validatePineIndicator('//@version=6\nindicator("Imports")\nimport someone/library/1').ok, false);
   assert.equal(validatePineIndicator('//@version=6\nindicator("MTF")\nplot(request.security(syminfo.tickerid, "1D", close))').ok, false);
+  assert.equal(validatePineIndicator('//@version=6\nindicator("External")\nrequest.seed("x", "y", close)').ok, false);
 });
 
 test('enforces source and history bounds', () => {
