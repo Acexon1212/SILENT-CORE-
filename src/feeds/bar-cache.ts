@@ -1,0 +1,109 @@
+import type { Bar } from 'openalgo-charts';
+
+type CachedBar = Bar & { id: string; seriesKey: string; provider: string; symbol: string; interval: string; cachedAt: number };
+const DB_NAME = 'silent-core-market-cache';
+const DB_VERSION = 1;
+const STORE = 'bars';
+const MAX_BARS_PER_SERIES = 12000;
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed.'));
+  });
+}
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed.'));
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction was aborted.'));
+  });
+}
+
+export class CandleCache {
+  private database: Promise<IDBDatabase> | null = null;
+
+  private open(): Promise<IDBDatabase> {
+    if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable.'));
+    if (this.database) return this.database;
+    this.database = new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          const store = db.createObjectStore(STORE, { keyPath: 'id' });
+          store.createIndex('seriesKey', 'seriesKey', { unique: false });
+          store.createIndex('seriesTime', ['seriesKey', 'time'], { unique: true });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error('Could not open local candle cache.'));
+      request.onblocked = () => reject(new Error('Local candle cache upgrade is blocked by another tab.'));
+    }).catch((error: unknown) => {
+      this.database = null;
+      throw error;
+    });
+    return this.database;
+  }
+
+  async save(provider: string, symbol: string, interval: string, bars: Bar[]): Promise<void> {
+    if (!bars.length) return;
+    const db = await this.open();
+    const seriesKey = this.key(provider, symbol, interval);
+    const transaction = db.transaction(STORE, 'readwrite');
+    const store = transaction.objectStore(STORE);
+    for (const bar of bars) {
+      if (!Number.isFinite(bar.time) || ![bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) continue;
+      const cached: CachedBar = {
+        ...bar, id: `${seriesKey}:${bar.time}`, seriesKey, provider, symbol, interval, cachedAt: Date.now(),
+      };
+      store.put(cached);
+    }
+    await transactionDone(transaction);
+    await this.trim(db, seriesKey);
+  }
+
+  async read(
+    provider: string,
+    symbol: string,
+    interval: string,
+    from?: number,
+    to?: number,
+    countBack = MAX_BARS_PER_SERIES,
+  ): Promise<Bar[]> {
+    const db = await this.open();
+    const seriesKey = this.key(provider, symbol, interval);
+    const lower = Number.isFinite(from) ? Math.floor(from as number) : 0;
+    const upper = Number.isFinite(to) ? Math.floor(to as number) + 1 : Number.MAX_SAFE_INTEGER;
+    const transaction = db.transaction(STORE, 'readonly');
+    const range = IDBKeyRange.bound([seriesKey, lower], [seriesKey, upper], false, true);
+    const rows = await requestResult(transaction.objectStore(STORE).index('seriesTime').getAll(range)) as CachedBar[];
+    return rows
+      .sort((a, b) => a.time - b.time)
+      .slice(-Math.max(1, countBack))
+      .map(({ id: _id, seriesKey: _series, provider: _provider, symbol: _symbol, interval: _interval, cachedAt: _cachedAt, ...bar }) => bar);
+  }
+
+  private key(provider: string, symbol: string, interval: string): string {
+    return [provider, symbol.toUpperCase(), interval].join('|');
+  }
+
+  private async trim(db: IDBDatabase, seriesKey: string): Promise<void> {
+    const transaction = db.transaction(STORE, 'readwrite');
+    const index = transaction.objectStore(STORE).index('seriesTime');
+    const range = IDBKeyRange.bound([seriesKey, 0], [seriesKey, Number.MAX_SAFE_INTEGER]);
+    let count = 0;
+    await new Promise<void>((resolve, reject) => {
+      const request = index.openCursor(range, 'prev');
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { resolve(); return; }
+        count += 1;
+        if (count > MAX_BARS_PER_SERIES) cursor.delete();
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error ?? new Error('Could not trim local candle cache.'));
+    });
+    await transactionDone(transaction);
+  }
+}
