@@ -31,6 +31,55 @@ PineTS is dual-licensed:
 
 Because SILENT CORE is intentionally public source, AGPL may be workable, but we must publish the corresponding source for the exact version we distribute/serve and preserve notices. Do not treat this package as MIT or Apache licensed. Do not adopt it until its licence obligations are accepted for the full app distribution model.
 
+## Verified GitHub integration examples
+
+### LuxAlgo/Vela-pinets — closest technical integration example
+
+Repository: https://github.com/LuxAlgo/Vela-pinets
+
+- An actual PineTS addon for LuxAlgo's Vela charting engine.
+- Its README documents native Pine `indicator()` and `strategy()` source, an in-process engine (`PineEngine`) and a Web Worker engine (`PineWorkerEngine`).
+- It maps Pine plots and strategy fills into Vela chart indicators.
+- Repository metadata checked: TypeScript; 63 stars and 41 forks at review time; last push 2026-12-02.
+- Its source is AGPL-3.0 because PineTS is AGPL. The Vela chart engine is not OpenAlgo Charts.
+
+**What this proves:** a Pine runtime can be integrated with a browser chart and run off the main thread. **What it does not provide:** a drop-in OpenAlgo Charts plugin. SILENT CORE would still need a chart adapter for its own chart API.
+
+### WalrusQuant/pinets-studio — real editor application example
+
+Repository: https://github.com/WalrusQuant/pinets-studio
+
+- Desktop application project by the WalrusQuant maintainer.
+- Combines Monaco editor, Pine v5/v6 syntax tooling, local PineTS execution, candlestick charting, indicator overlays, local `.pine` script library, versions and run history.
+- README describes plots, histograms, markers, horizontal lines and dynamic fills.
+- It is an early development project, not a ready-made mobile app. The README says PineTS compatibility is incomplete, signed installers are not available, and a separate Pine documentation corpus is required for a complete clean build.
+- Uses Tauri v2, SvelteKit and Lightweight Charts; not SILENT CORE's React/OpenAlgo stack.
+- Project and bundled PineTS are AGPL-3.0-only. Review the complete source and obligations before reuse.
+
+**What this proves:** the proposed Pine Lab editor/library/chart workflow is realistic. **What it does not provide:** an install-ready Android solution or complete TradingView compatibility.
+
+### marketcalls/openalgo-pinets — OpenAlgo example, but not a general Pine interpreter
+
+Repository: https://github.com/marketcalls/openalgo-pinets
+
+This project looks relevant by name, but the code needs careful interpretation:
+- It displays a Williams VIX Fix example using OpenAlgo market data and Lightweight Charts.
+- The indicator file contains a custom class named `MockPineTS` that manually implements a small set of functions such as highest, lowest, SMA, standard deviation and plot.
+- That is a hand-built indicator execution context, not a general parser/transpiler/runtime for arbitrary native Pine Script source.
+- The last commits visible during review were in August 2025. A root LICENSE file was not found through the repository contents endpoint.
+- It requires an OpenAlgo server/API key in its documented setup.
+
+**Decision:** do not copy its code as a Pine engine. It may be useful only as a historical example of wiring an OpenAlgo data source to a chart.
+
+### LuxAlgo/pinets-cli — useful execution reference
+
+Repository: https://github.com/LuxAlgo/pinets-cli
+
+- Command-line wrapper around PineTS; reads Pine source and emits structured JSON plot output.
+- Useful as a reference for script input/output and possible automated compatibility fixtures.
+- It is not an editor or mobile chart integration.
+- Its package declares AGPL-3.0-or-later and an older PineTS dependency than the currently reviewed runtime.
+
 ## Secondary candidate: hoox-sh/pyne-ts
 
 Repository: https://github.com/hoox-sh/pyne-ts
@@ -38,7 +87,7 @@ Repository: https://github.com/hoox-sh/pyne-ts
 - TypeScript port of the PYNE Pine language toolchain; supports parsing, unparsing, interpreting and JS compilation.
 - Project states Python runtime is its source of truth and explicitly says it is not TradingView platform certification.
 - Compatibility materials distinguish working, partial and residual features; a registered builtin name is not proof of identical TradingView semantics.
-- AGPL-3.0-or-later. Browser builds are available, but the project is newer and has a much smaller public adoption signal than PineTS.
+- AGPL-3.0-or-later. Browser builds are available, but the project has a much smaller public adoption signal than PineTS.
 - Keep it as a comparison candidate, not the first integration target.
 
 ## Other GitHub projects found
@@ -74,6 +123,10 @@ References:
 - https://github.com/LuxAlgo/PineTS
 - https://github.com/LuxAlgo/PineTS/releases/tag/v0.14.0
 - https://docs.luxalgo.com/developers/pinets
+- https://github.com/LuxAlgo/Vela-pinets
+- https://github.com/WalrusQuant/pinets-studio
+- https://github.com/marketcalls/openalgo-pinets
+- https://github.com/LuxAlgo/pinets-cli
 - https://github.com/hoox-sh/pyne-ts
 - https://github.com/hoox-sh/pyne/blob/main/COMPATIBILITY.md
 - https://www.tradingview.com/pine-script-docs/language/execution-model/
