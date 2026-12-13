@@ -10,7 +10,7 @@
 - Added reconnect resynchronisation through the providers' existing resync callbacks.
 - Recovered candles are written to the local cache; live candle metadata is preserved when forwarded to the chart.
 - Added unit tests for ordering, duplicates, invalid OHLC, gap detection, empty/unknown intervals, live gap repair, reconnect resync, out-of-order events, incomplete history and history request failures.
-- GitHub Actions run #62 passed TypeScript, unit tests, production build and bundle upload for commit `80a5545356b9e719ec8d3508b4b4e82c24beb5a0`.
+- GitHub Actions run #66 passed TypeScript, unit tests, production build and bundle upload for commit `80a5545356b9e719ec8d3508b4b4e82c24beb5a0`.
 
 ## Important limitations
 - Recovery never invents candles. If the provider returns incomplete history or a request fails, the live candle is still forwarded and the recovery failure is logged; the missing range can remain unresolved.
