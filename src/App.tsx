@@ -194,7 +194,7 @@ export default function App() {
     const currentFeed = feed.current;
     const refresh = async () => {
       try {
-        const bars = await currentFeed.getBars({ symbol, interval, countBack: 250, noCache: true });
+        const bars = await currentFeed.getBars({ symbol, exchange: providerForSymbol(symbol), interval, countBack: 250, noCache: true });
         if (!alive) return;
         setAnalysis(buildAnalysisSnapshot(bars));
         setAnalysisError(null);
