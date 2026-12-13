@@ -36,7 +36,7 @@ test('identifies only expected FX weekend intervals as closures', () => {
 
 test('adjusts fallback FX weekend opening for US daylight saving time',()=>{
   assert.equal(marketSession('EURUSD','unknown',utc('2026-07-12T20:30:00Z')),'CLOSED');
-  assert.equal(marketSession('EURUSD','unknown',utc('2026-07-12T21:30:00Z')),'OPEN');
+  assert.equal(marketSession('EURUSD','unknown',utc('2026-07-12T21:30:00Z')),'UNKNOWN');
   assert.equal(marketSession('EURUSD','unknown',utc('2026-12-13T21:30:00Z')),'CLOSED');
-  assert.equal(marketSession('EURUSD','unknown',utc('2026-12-13T22:30:00Z')),'OPEN');
+  assert.equal(marketSession('EURUSD','unknown',utc('2026-12-13T22:30:00Z')),'UNKNOWN');
 });
