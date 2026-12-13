@@ -2,8 +2,8 @@
 
 ## Implemented
 
-- OpenAlgo Charts 2.7.5 widget mounted in the market terminal and connected to the unified BiQuote/Kraken market feed.
-- Interactive chart symbol search is supplied by the feed's `searchSymbols` implementation; BiQuote symbol search and the explicitly supported Kraken spot pair list are queried separately.
+- OpenAlgo Charts 2.7.5 widget mounted in the market terminal and connected to the BiQuote market feed.
+- Interactive chart symbol search is supplied by the feed's `searchSymbols` implementation; BiQuote symbol search supplies the available instrument catalogue.
 - Instrument switching, timeframe switching, indicator picker, drawing rail, chart type controls, chart settings, chart objects, keyboard shortcuts and responsive mobile controls are provided by the chart widget.
 - Custom quick watchlist remains available for one-tap symbol changes.
 - Chart layout persistence uses a named namespace so the terminal does not collide with other OpenAlgo widgets on the same origin.
@@ -22,7 +22,7 @@
 - Multi-chart desk and responsive styling are recorded in the subsequent Git history; latest phone layout source commit is `fafe98cab7428afc9324a0335a4809dc617aa2b7`.
 - The latest implementation still requires TypeScript, unit test and production build verification, successful Pages deployment, and manual Android checks in portrait and landscape.
 - Do not mark this checkpoint complete until the deployed version is observed on Android and touch gestures, internal chart controls, chart tabs, multi-chart restoration, named workspace save/restore and real-data loading are checked.
-- Provider coverage is limited to the instruments actually returned by BiQuote and the supported Kraken spot pair map. A search result is not proof that every instrument has reliable historical and live data.
+- Provider coverage is limited to the instruments actually returned by BiQuote and the symbols actually exposed by BiQuote. A search result is not proof that every instrument has reliable historical and live data.
 - Saved workspace documents are local to the browser's IndexedDB on that device/origin; they are not cloud-synchronised.
 - Provider failures must remain visible; cached/stale candles must never be represented as live data.
 - No broker execution, orders or account connections are enabled.
