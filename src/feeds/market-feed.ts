@@ -44,7 +44,7 @@ export class MultiProviderFeed implements DataFeed {
         this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
     this.onQuality?.(request.symbol, request.interval, result.report);
         this.onQuality?.(request.symbol, request.interval, result.report);
-        this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
+        if (result.bars.length) this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
         return result.bars;
       }
       throw error;
