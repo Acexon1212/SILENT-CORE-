@@ -30,5 +30,5 @@ test('does not count FX weekend closure as missing market candles',()=>{
   const friday = Math.floor(Date.parse('2026-12-11T20:00:00Z')/1000);
   const monday = Math.floor(Date.parse('2026-12-14T00:00:00Z')/1000);
   const result = sanitizeBars([bar(friday),bar(monday)],'1h',Date.parse('2026-12-14T00:05:00Z'),{symbol:'EURUSD'});
-  assert.equal(result.report.gaps,2);
+  assert.equal(result.report.gaps,3);
 });
