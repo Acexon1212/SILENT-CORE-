@@ -130,7 +130,7 @@ function metricsForRange(
     startIndex: start, endIndex: end, bars: end - start, trades,
     winRate: trades ? wins / trades * 100 : null,
     netReturnPct, buyHoldReturnPct, maxDrawdownPct: Math.max(maxDrawdown * 100, curveMaxDrawdown),
-    profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
+    profitFactor: trades === 0 ? null : grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
     finalEquity, tradesLog, equityCurve, drawdownCurve,
   };
 }
