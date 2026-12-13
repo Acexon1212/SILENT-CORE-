@@ -9,6 +9,8 @@ import type { BarQualityReport } from './feeds/data-quality.js';
 
 const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD'];
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
+const watchlistGroups = { ALL: watchlist, FX: ['EURUSD', 'GBPUSD', 'USDJPY'], METALS: ['XAUUSD'], CRYPTO: ['BTCUSD', 'ETHUSD', 'SOLUSD'] } as const;
+type WatchlistGroup = keyof typeof watchlistGroups;
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
 
 export default function App() {
@@ -16,6 +18,7 @@ export default function App() {
   const grid = useRef<ReturnType<typeof createChartGrid> | null>(null);
   const feed = useRef<MultiProviderFeed | null>(null);
   const [symbol, setSymbol] = useState('EURUSD');
+  const [watchlistGroup, setWatchlistGroup] = useState<WatchlistGroup>('ALL');
   const [interval, setInterval] = useState<CandleInterval>('5m');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [dataQuality, setDataQuality] = useState<{ symbol: string; interval: string; report: BarQualityReport } | null>(null);
@@ -219,7 +222,7 @@ export default function App() {
       <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
       <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
     </nav>
-    {activeWorkspace === 'terminal' && <>
+    <section className="terminal-workspace" hidden={activeWorkspace !== 'terminal'}>
     <section className="market-strip">
       <div><span className="eyebrow">INSTRUMENT</span><strong>{symbol}</strong></div>
       <div><span className="eyebrow">MID PRICE</span><strong>{quote ? quote.mid.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—'}</strong></div>
@@ -227,9 +230,14 @@ export default function App() {
       <div><span className="eyebrow">SPREAD</span><strong>{quote ? quote.spread : '—'}</strong></div>
       <div><span className="eyebrow">QUOTE AGE</span><strong>{quote ? `${quote.quoteAgeSeconds}s` : '—'}</strong></div>
     </section>
-    <nav className="watchlist" aria-label="Quick watchlist">
-      {watchlist.map((item) => <button key={item} className={symbol === item ? 'active' : ''} onClick={() => chooseSymbol(item)}>{item}</button>)}
-    </nav>
+    <div className="watchlist-wrap">
+      <nav className="watchlist-filters" aria-label="Watchlist market groups">
+        {(Object.keys(watchlistGroups) as WatchlistGroup[]).map((group) => <button key={group} className={watchlistGroup === group ? 'active' : ''} onClick={() => setWatchlistGroup(group)}>{group}</button>)}
+      </nav>
+      <nav className="watchlist" aria-label="Quick watchlist">
+        {watchlistGroups[watchlistGroup].map((item) => <button key={item} className={symbol === item ? 'active' : ''} onClick={() => chooseSymbol(item)}>{item}</button>)}
+      </nav>
+    </div>
     <section className="chart-section">
       <div className="chart-heading"><div><span className="eyebrow">OHLC MARKET CHART</span><h1>{symbol}</h1></div>
         <div className="intervals" aria-label="Chart timeframe">{intervals.map((value) => <button key={value} className={interval === value ? 'active' : ''} onClick={() => chooseInterval(value)}>{value.toUpperCase()}</button>)}</div>
@@ -258,7 +266,7 @@ export default function App() {
         <article className="category-card institutional"><span className="category-icon">⌖</span><div><h3>Institutional Analysis</h3><p>Structure · Liquidity · Imbalances · Order flow</p></div><button disabled title="Institutional tools are planned, not implemented yet">IN DEVELOPMENT</button></article>
       </div>
     </section>
-    </>}
+    </section>
     {activeWorkspace === 'pine' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">PINE-COMPATIBLE SCRIPTING</span><h1>Pine Lab</h1></div><span className="muted">ENGINE INTEGRATION IN PROGRESS</span></div>
       <p className="workspace-copy">Write or paste Pine Script source here. The selected market feed will supply candles when the PineTS runtime adapter is connected. This editor preview does not execute scripts yet.</p>
