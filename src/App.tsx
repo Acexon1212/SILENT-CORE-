@@ -69,7 +69,7 @@ export default function App() {
   const [scannerFilter, setScannerFilter] = useState<ScannerFilter>('ALL');
   const [scannerTimeframe, setScannerTimeframe] = useState<ScannerTimeframe>('ALL');
   const [scannerUpdatedAt, setScannerUpdatedAt] = useState<number | null>(null);
-  const [pineDraft, setPineDraft] = useState('//@version=6\\nindicator("My SILENT CORE script")\\nplot(ta.ema(close, 20), "EMA 20")');
+  const [pineDraft, setPineDraft] = useState('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")');
   const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
   const [pineError, setPineError] = useState<string | null>(null);
   const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
@@ -675,7 +675,7 @@ export default function App() {
       <div className="workspace-actions">
         <button disabled={pineStatus === 'LOADING DATA' || pineStatus === 'RUNNING'} onClick={() => void runPineScript()}>RUN INDICATOR</button>
         <button disabled={pineStatus !== 'RUNNING'} onClick={stopPineScript}>STOP</button>
-        <button onClick={() => { setPineDraft('//@version=6\\nindicator("My SILENT CORE script")\\nplot(ta.ema(close, 20), "EMA 20")'); setPineResult(null); setPineError(null); setPineStatus('IDLE'); }}>RESET EXAMPLE</button>
+        <button onClick={() => { setPineDraft('//@version=6\nindicator("My SILENT CORE script")\nplot(ta.ema(close, 20), "EMA 20")'); setPineResult(null); setPineError(null); setPineStatus('IDLE'); }}>RESET EXAMPLE</button>
       </div>
       {pineError && <p className="analysis-warning">{pineError}</p>}
       {pineResult && <div className="notice-panel">
