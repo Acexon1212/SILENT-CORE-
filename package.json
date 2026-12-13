@@ -17,7 +17,8 @@
     "openalgo-charts": "2.7.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@microsoft/signalr": "^11.0.0"
+    "@microsoft/signalr": "^11.0.0",
+    "pinets": "0.13.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
