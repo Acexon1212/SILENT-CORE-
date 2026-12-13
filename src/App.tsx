@@ -194,10 +194,11 @@ export default function App() {
       const runSymbol = active?.widget.symbol() || symbol;
       const runInterval = active?.widget.interval() || interval;
       if (!feed.current) throw new Error('Market feed is not ready.');
-      const bars = await feed.current.getBars({
+      const bars = await feed.current.getClosedBars({
         symbol: runSymbol, exchange: providerForSymbol(runSymbol), interval: runInterval,
         countBack: 500, noCache: true,
       });
+      if (bars.length < 120) throw new Error(`Only ${bars.length} closed provider candles are available for ${runSymbol} ${runInterval}. At least 120 are required; the still-forming candle is excluded.`);
       const result = runEmaCrossoverResearch(bars, researchConfig);
       setResearchRun({ symbol: runSymbol, interval: runInterval, result });
     } catch (error) {
@@ -777,7 +778,7 @@ export default function App() {
       <div className="workspace-actions"><button disabled={researchBusy} onClick={() => void runResearchBacktest()}>{researchBusy ? 'LOADING PROVIDER DATA…' : 'RUN RESEARCH BACKTEST'}</button></div>
       {researchError && <p className="analysis-warning">{researchError}</p>}
       {researchRun && <div className="notice-panel">
-        <strong>RESULTS · {researchRun.symbol} · {researchRun.interval.toUpperCase()} · {researchRun.result.totalBars} REAL PROVIDER CANDLES</strong>
+        <strong>RESULTS · {researchRun.symbol} · {researchRun.interval.toUpperCase()} · {researchRun.result.totalBars} CLOSED PROVIDER CANDLES</strong>
         <div className="research-result-grid">{(['development','validation','test'] as const).map((name) => {
           const metrics = researchRun.result.splits[name];
           return <article className="research-result-card" key={name}>
@@ -789,6 +790,8 @@ export default function App() {
             <span>Profit factor: {metrics.profitFactor === null ? '—' : formatMetric(metrics.profitFactor,2)}</span>\n            <span>Final equity: {formatMetric(metrics.finalEquity,2)}</span>
           </article>;
         })}</div>
+        <p className="analysis-warning"><strong>TEST ASSESSMENT · {researchRun.result.splits.test.trades === 0 ? 'INCONCLUSIVE — ZERO TEST TRADES' : researchRun.result.splits.test.trades < 10 ? `LOW SAMPLE — ${researchRun.result.splits.test.trades} TEST TRADE(S)` : `TRADE ACTIVITY OBSERVED — ${researchRun.result.splits.test.trades} TEST TRADES`}</strong><br />{researchRun.result.splits.test.trades === 0 ? 'No completed trade occurred in the final holdout. The 0% return reflects remaining in cash, not strategy validation.' : researchRun.result.splits.test.trades < 10 ? 'Too few test trades for a meaningful performance assessment. This label is a descriptive warning, not a statistical confidence threshold.' : 'A trade sample exists, but this result is not proof of robustness or future performance.'}</p>
+        <p>Research uses closed candles only. The provider may return fewer than the requested 500 bars; available history is not extended with fabricated data.</p>
         <p>Chronological split: development 60% · validation 20% · final test 20%. The test segment is not used to tune parameters.</p>
         <div className="research-equity"><strong>FINAL TEST · EQUITY CURVE</strong><svg viewBox="0 0 300 90" role="img" aria-label="Test segment equity curve"><polyline points={equityPolyline(researchRun.result.splits.test.equityCurve)} /></svg></div>
         <div className="research-equity research-drawdown"><strong>FINAL TEST · DRAWDOWN CURVE</strong><svg viewBox="0 0 300 90" role="img" aria-label="Test segment drawdown curve"><polyline points={drawdownPolyline(researchRun.result.splits.test.drawdownCurve)} /></svg></div>
