@@ -17,6 +17,7 @@ export type BacktestTrade = {
   exitReason: 'EMA CROSS DOWN' | 'SEGMENT END';
 };
 export type EquityPoint = { time: number; equity: number };
+export type DrawdownPoint = { time: number; drawdownPct: number };
 export type BacktestMetrics = {
   startIndex: number;
   endIndex: number;
@@ -30,11 +31,13 @@ export type BacktestMetrics = {
   finalEquity: number;
   tradesLog: BacktestTrade[];
   equityCurve: EquityPoint[];
+  drawdownCurve: DrawdownPoint[];
 };
 export type ResearchBacktestResult = {
   config: BacktestConfig;
   totalBars: number;
   splits: { development: BacktestMetrics; validation: BacktestMetrics; test: BacktestMetrics };
+  walkForward: BacktestMetrics[];
   assumptions: string[];
 };
 
@@ -112,6 +115,12 @@ function metricsForRange(
   const finalEquity = cash;
   if (equityCurve.length && equityCurve[equityCurve.length - 1].time === bars[end - 1].time) equityCurve[equityCurve.length - 1] = { time: bars[end - 1].time, equity: finalEquity };
   else equityCurve.push({ time: bars[end - 1].time, equity: finalEquity });
+  let curvePeak = config.initialCapital;
+  const drawdownCurve = equityCurve.map((point) => {
+    curvePeak = Math.max(curvePeak, point.equity);
+    return { time: point.time, drawdownPct: curvePeak > 0 ? (curvePeak - point.equity) / curvePeak * 100 : 0 };
+  });
+  const curveMaxDrawdown = Math.max(0, ...drawdownCurve.map((point) => point.drawdownPct));
   const firstFill = bars[Math.min(start + 1, end - 1)].open * buyCost;
   const buyHoldQty = config.initialCapital * (1 - fee) / firstFill;
   const buyHoldFinal = buyHoldQty * bars[end - 1].close * sellCost * (1 - fee);
@@ -120,9 +129,9 @@ function metricsForRange(
   return {
     startIndex: start, endIndex: end, bars: end - start, trades,
     winRate: trades ? wins / trades * 100 : null,
-    netReturnPct, buyHoldReturnPct, maxDrawdownPct: maxDrawdown * 100,
+    netReturnPct, buyHoldReturnPct, maxDrawdownPct: Math.max(maxDrawdown * 100, curveMaxDrawdown),
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
-    finalEquity, tradesLog, equityCurve,
+    finalEquity, tradesLog, equityCurve, drawdownCurve,
   };
 }
 
@@ -140,15 +149,17 @@ export function runEmaCrossoverResearch(barsInput: readonly ResearchBar[], confi
     Number.isFinite(bar.time) && [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) &&
     bar.high >= Math.max(bar.open, bar.close) && bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low)
     .sort((a, b) => a.time - b.time);
-  if (bars.length < Math.max(100, config.slowLength + 20)) {
-    throw new Error(`At least ${Math.max(100, config.slowLength + 20)} valid candles are required for a three-part evaluation.`);
+  if (bars.length < Math.max(120, config.slowLength + 20)) {
+    throw new Error(`At least ${Math.max(120, config.slowLength + 20)} valid candles are required for chronological and rolling evaluation.`);
   }
   const closes = bars.map((bar) => bar.close);
   const fast = ema(closes, config.fastLength);
   const slow = ema(closes, config.slowLength);
   const developmentEnd = Math.floor(bars.length * 0.6);
   const validationEnd = Math.floor(bars.length * 0.8);
-  if (developmentEnd < 20 || validationEnd - developmentEnd < 20 || bars.length - validationEnd < 20) {
+  const walkForwardStart = Math.floor(bars.length * 0.5);
+  const walkForwardFoldSize = Math.floor((bars.length - walkForwardStart) / 3);
+  if (developmentEnd < 20 || validationEnd - developmentEnd < 20 || bars.length - validationEnd < 20 || walkForwardFoldSize < 20) {
     throw new Error('Not enough candles in each chronological evaluation segment.');
   }
   return {
@@ -159,6 +170,11 @@ export function runEmaCrossoverResearch(barsInput: readonly ResearchBar[], confi
       validation: metricsForRange(bars, fast, slow, developmentEnd, validationEnd, config),
       test: metricsForRange(bars, fast, slow, validationEnd, bars.length, config),
     },
+    walkForward: [
+      metricsForRange(bars, fast, slow, walkForwardStart, walkForwardStart + walkForwardFoldSize, config),
+      metricsForRange(bars, fast, slow, walkForwardStart + walkForwardFoldSize, walkForwardStart + walkForwardFoldSize * 2, config),
+      metricsForRange(bars, fast, slow, walkForwardStart + walkForwardFoldSize * 2, bars.length, config),
+    ],
     assumptions: [
       'Long-only, unleveraged spot-style simulation; no order is sent.',
       'Signals are evaluated at candle close and filled at the next candle open.',
@@ -166,6 +182,7 @@ export function runEmaCrossoverResearch(barsInput: readonly ResearchBar[], confi
       'Fee, half-spread and slippage are fixed user assumptions on each side.',
       'Any open position is force-closed at the segment end close.',
       'Development, validation and final test are chronological 60% / 20% / 20% segments; no parameter optimization is performed.',
+      'Rolling report uses three sequential out-of-sample slices after a 50% initial history window. The EMA rule and parameters remain fixed; this is not model retraining or parameter optimization.',
       'No funding, borrow costs, market impact, partial fills, exchange outages or taxes are modeled.',
     ],
   };
