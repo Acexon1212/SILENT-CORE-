@@ -7,6 +7,16 @@ export type BacktestConfig = {
   spreadBps: number;
   slippageBps: number;
 };
+export type BacktestTrade = {
+  entryTime: number;
+  exitTime: number;
+  entryPrice: number;
+  exitPrice: number;
+  pnl: number;
+  returnPct: number;
+  exitReason: 'EMA CROSS DOWN' | 'SEGMENT END';
+};
+export type EquityPoint = { time: number; equity: number };
 export type BacktestMetrics = {
   startIndex: number;
   endIndex: number;
@@ -18,6 +28,8 @@ export type BacktestMetrics = {
   maxDrawdownPct: number;
   profitFactor: number | null;
   finalEquity: number;
+  tradesLog: BacktestTrade[];
+  equityCurve: EquityPoint[];
 };
 export type ResearchBacktestResult = {
   config: BacktestConfig;
@@ -49,6 +61,10 @@ function metricsForRange(
   let grossProfit = 0;
   let grossLoss = 0;
   let trades = 0;
+  const tradesLog: BacktestTrade[] = [];
+  const equityCurve: EquityPoint[] = [{ time: bars[start].time, equity: config.initialCapital }];
+  let entryTime = 0;
+  let entryPrice = 0;
   let peak = config.initialCapital;
   let maxDrawdown = 0;
 
@@ -62,17 +78,23 @@ function metricsForRange(
       const fill = nextOpen * buyCost;
       quantity = cash * (1 - fee) / fill;
       entryEquity = cash;
+      entryTime = bars[i + 1].time;
+      entryPrice = fill;
       cash = 0;
     } else if (quantity > 0 && crossDown) {
       const exit = quantity * nextOpen * sellCost * (1 - fee);
       const pnl = exit - entryEquity;
       trades += 1;
       if (pnl > 0) { wins += 1; grossProfit += pnl; } else grossLoss += Math.abs(pnl);
+      tradesLog.push({ entryTime, exitTime: bars[i + 1].time, entryPrice, exitPrice: nextOpen * sellCost, pnl, returnPct: pnl / entryEquity * 100, exitReason: 'EMA CROSS DOWN' });
       cash = exit;
       quantity = 0;
       entryEquity = 0;
+      entryTime = 0;
+      entryPrice = 0;
     }
     const equity = equityAt(bars[i + 1].close);
+    equityCurve.push({ time: bars[i + 1].time, equity });
     peak = Math.max(peak, equity);
     if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
   }
@@ -82,11 +104,14 @@ function metricsForRange(
     const pnl = exit - entryEquity;
     trades += 1;
     if (pnl > 0) { wins += 1; grossProfit += pnl; } else grossLoss += Math.abs(pnl);
+    tradesLog.push({ entryTime, exitTime: bars[end - 1].time, entryPrice, exitPrice: bars[end - 1].close * sellCost, pnl, returnPct: pnl / entryEquity * 100, exitReason: 'SEGMENT END' });
     cash = exit;
     peak = Math.max(peak, cash);
     if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - cash) / peak);
   }
   const finalEquity = cash;
+  if (equityCurve.length && equityCurve[equityCurve.length - 1].time === bars[end - 1].time) equityCurve[equityCurve.length - 1] = { time: bars[end - 1].time, equity: finalEquity };
+  else equityCurve.push({ time: bars[end - 1].time, equity: finalEquity });
   const firstFill = bars[Math.min(start + 1, end - 1)].open * buyCost;
   const buyHoldQty = config.initialCapital * (1 - fee) / firstFill;
   const buyHoldFinal = buyHoldQty * bars[end - 1].close * sellCost * (1 - fee);
@@ -97,7 +122,7 @@ function metricsForRange(
     winRate: trades ? wins / trades * 100 : null,
     netReturnPct, buyHoldReturnPct, maxDrawdownPct: maxDrawdown * 100,
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
-    finalEquity,
+    finalEquity, tradesLog, equityCurve,
   };
 }
 
