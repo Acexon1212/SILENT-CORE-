@@ -44,11 +44,15 @@ export function marketSession(symbol, providerState = 'unknown', timestampMs = D
 }
 
 export function quoteFreshness(quote, nowMs = Date.now(), thresholdSeconds = 60) {
+  const timestampMs = Date.parse(quote?.timestamp);
+  const timestampAge = Number.isFinite(timestampMs)
+    ? Math.max(0, Math.floor((nowMs - timestampMs) / 1000))
+    : Infinity;
+  // Provider age is a snapshot at receipt; advance it using the provider timestamp
+  // so a quiet/closed market never leaves the displayed quote age frozen.
   const age = Number.isFinite(quote?.quoteAgeSeconds)
-    ? Math.max(0, quote.quoteAgeSeconds)
-    : Number.isFinite(Date.parse(quote?.timestamp))
-      ? Math.max(0, Math.floor((nowMs - Date.parse(quote.timestamp)) / 1000))
-      : Infinity;
+    ? Math.max(0, quote.quoteAgeSeconds, timestampAge)
+    : timestampAge;
   const session = marketSession(quote?.symbol, quote?.marketState, nowMs);
   if (session === 'CLOSED') return { state: 'CLOSED', stale: false, ageSeconds: age };
   const threshold = isCryptoSymbol(quote?.symbol) ? thresholdSeconds : Math.max(thresholdSeconds, 90);
