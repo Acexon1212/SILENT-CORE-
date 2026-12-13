@@ -15,6 +15,7 @@ type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'err
 type StatusListener = (status: FeedStatus, detail?: string) => void;
 
 export class MultiProviderFeed implements DataFeed {
+  constructor(private readonly onQuality?: (symbol: string, interval: string, report: BarQualityReport) => void) {}
   private readonly biquote = new BiQuoteFeed();
   private readonly kraken = new KrakenFeed();
   private readonly cache = new CandleCache();
@@ -39,8 +40,12 @@ export class MultiProviderFeed implements DataFeed {
     } catch (error) {
       const cached = await this.readCache(providerId, request);
       if (cached.length) {
-        this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, cached[cached.length - 1].time);
-        return cached;
+        const result = sanitizeBars(cached, request.interval);
+        this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
+    this.onQuality?.(request.symbol, request.interval, result.report);
+        this.onQuality?.(request.symbol, request.interval, result.report);
+        this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
+        return result.bars;
       }
       throw error;
     }
