@@ -16,7 +16,7 @@ const watchlist = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD', '
 const intervals: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const watchlistGroups = { ALL: watchlist, FX: ['EURUSD', 'GBPUSD', 'USDJPY'], METALS: ['XAUUSD'], CRYPTO: ['BTCUSD', 'ETHUSD', 'SOLUSD'] } as const;
 type WatchlistGroup = keyof typeof watchlistGroups;
-type ScannerMarket = 'ALL' | 'FX' | 'METALS' | 'CRYPTO';
+type ScannerMarket = 'ALL' | 'FX' | 'METALS' | 'COMMODITIES' | 'ENERGY' | 'INDICES' | 'STOCKS' | 'CRYPTO';
 type ScannerFilter = 'ALL' | 'ALIGNED' | 'WAIT' | 'BULLISH' | 'BEARISH';
 type ScannerTimeframe = 'ALL' | '4h' | '1h' | '15m' | '5m';
 type FeedState = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'STALE' | 'CLOSED' | 'ERROR';
@@ -48,6 +48,11 @@ export default function App() {
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'pine' | 'research'>('terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
+  const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([]);
+  const [catalogueState, setCatalogueState] = useState<'LOADING'|'READY'|'ERROR'>('LOADING');
+  const [catalogueError, setCatalogueError] = useState<string|null>(null);
+  const [catalogueQuery, setCatalogueQuery] = useState('');
+  const [selectedScanSymbols, setSelectedScanSymbols] = useState<string[]>(watchlist);
   const [scannerBusy, setScannerBusy] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [scannerMarket, setScannerMarket] = useState<ScannerMarket>('ALL');
@@ -300,12 +305,60 @@ export default function App() {
 
 
   useEffect(() => {
-    if (!feed.current) return;
+    let alive = true;
+    const loadCatalogue = async () => {
+      try {
+        const response = await fetch('https://biquote.io/api/symbols?quotedWithinDays=7', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        if (!response.ok) throw new Error(`BiQuote catalogue returned HTTP ${response.status}.`);
+        const payload: unknown = await response.json();
+        const rows = Array.isArray(payload) ? payload :
+          payload && typeof payload === 'object' && Array.isArray((payload as {items?:unknown}).items) ? (payload as {items:unknown[]}).items :
+          payload && typeof payload === 'object' && Array.isArray((payload as {symbols?:unknown}).symbols) ? (payload as {symbols:unknown[]}).symbols : [];
+        const mapped = rows.flatMap((raw) => {
+          if (!raw || typeof raw !== 'object') return [];
+          const item = raw as {name?:unknown;symbol?:unknown;description?:unknown;type?:unknown;exchange?:unknown};
+          const symbol = String(item.symbol ?? item.name ?? '').trim().toUpperCase();
+          if (!/^[A-Z0-9._/-]{3,24}$/.test(symbol)) return [];
+          const type = String(item.type ?? 'Other');
+          const text = `${type} ${symbol} ${String(item.description ?? '')}`.toLowerCase();
+          const market: Exclude<ScannerMarket,'ALL'> = /forex|currency|fx/.test(text) ? 'FX' :
+            /crypto|digital asset|coin/.test(text) ? 'CRYPTO' :
+            /energy|oil|gas|crude|brent|wti/.test(text) ? 'ENERGY' :
+            /index|indices|indices cfd/.test(text) ? 'INDICES' :
+            /stock|equity|share/.test(text) ? 'STOCKS' :
+            /metal|gold|silver|platinum|palladium/.test(text) ? 'METALS' : 'COMMODITIES';
+          return [{ symbol, name: String(item.description ?? item.name ?? symbol), market,
+            provider: String(item.exchange ?? 'BiQuote'), assetClass: type }];
+        });
+        const merged = new Map<string, typeof mapped[number]>();
+        for (const item of mapped) if (!merged.has(item.symbol)) merged.set(item.symbol,item);
+        if (!alive) return;
+        setMarketCatalogue([...merged.values()].sort((a,b)=>a.symbol.localeCompare(b.symbol)));
+        setCatalogueState('READY'); setCatalogueError(null);
+      } catch (error) {
+        if (!alive) return;
+        setCatalogueState('ERROR');
+        setCatalogueError(error instanceof Error ? error.message : 'Market catalogue unavailable.');
+      }
+    };
+    void loadCatalogue();
+    const timer = window.setInterval(() => { void loadCatalogue(); }, 10 * 60_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
+
+  const scannerSelectionKey = selectedScanSymbols.join('|');
+  useEffect(() => {
+    if (!feed.current || !selectedScanSymbols.length) return;
     let alive = true;
     let running = false;
     const currentFeed = feed.current;
-    const universe: Array<{ symbol: string; market: Exclude<ScannerMarket, 'ALL'> }> = (['FX', 'METALS', 'CRYPTO'] as const).flatMap((market) =>
-      watchlistGroups[market].map((item) => ({ symbol: item, market })));
+    const catalogueBySymbol = new Map(marketCatalogue.map(item => [item.symbol,item]));
+    const universe = selectedScanSymbols.slice(0, 12).map((item) => ({
+      symbol: item,
+      market: catalogueBySymbol.get(item)?.market ?? (watchlistGroups.FX.includes(item as never) ? 'FX' :
+        item === 'XAUUSD' ? 'METALS' : 'CRYPTO') as Exclude<ScannerMarket,'ALL'>,
+      provider: providerForSymbol(item),
+    }));
     const scan = async () => {
       if (running) return;
       running = true; setScannerBusy(true); setScannerError(null);
@@ -313,16 +366,16 @@ export default function App() {
         const rows: MarketScanInput[] = [];
         for (let index = 0; index < universe.length; index += 2) {
           const batch = universe.slice(index, index + 2);
-          const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market }) => {
+          const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market, provider }) => {
             try {
               const frames = ['4h', '1h', '15m', '5m'] as const;
               const entries = await Promise.all(frames.map(async (timeframe) => {
-                const bars = await currentFeed.getBars({ symbol: scanSymbol, exchange: providerForSymbol(scanSymbol), interval: timeframe, countBack: 250, noCache: true });
+                const bars = await currentFeed.getBars({ symbol: scanSymbol, exchange: provider, interval: timeframe, countBack: 250, noCache: true });
                 return [timeframe, buildAnalysisSnapshot(bars)] as const;
               }));
-              return { symbol: scanSymbol, market, result: buildMultiTimeframeConfluence(Object.fromEntries(entries)), error: null };
+              return { symbol: scanSymbol, market, provider, result: buildMultiTimeframeConfluence(Object.fromEntries(entries)), error: null };
             } catch (error) {
-              return { symbol: scanSymbol, market, result: null, error: error instanceof Error ? error.message : 'Provider history unavailable.' };
+              return { symbol: scanSymbol, market, provider, result: null, error: error instanceof Error ? error.message : 'Provider history unavailable.' };
             }
           }));
           rows.push(...batchRows);
@@ -337,9 +390,9 @@ export default function App() {
     const manualScan = () => { void scan(); };
     window.addEventListener('silent-core-scan', manualScan);
     void scan();
-    const timer = window.setInterval(() => { void scan(); }, 60_000);
+    const timer = window.setInterval(() => { void scan(); }, 3 * 60_000);
     return () => { alive = false; window.clearInterval(timer); window.removeEventListener('silent-core-scan', manualScan); };
-  }, []);
+  }, [scannerSelectionKey, marketCatalogue]);
 
   function chooseSymbol(nextSymbol: string) {
     setDataQuality(null);
@@ -487,19 +540,29 @@ export default function App() {
 
     {activeWorkspace === 'scanner' && <section className="workspace-panel scanner-workspace">
       <div className="section-heading"><div><span className="eyebrow">CHECKPOINT 8 · MULTI-MARKET DISCOVERY</span><h1>Market Scanner</h1></div><span className="muted">{scannerBusy ? 'SCANNING' : 'READ ONLY'}</span></div>
-      <p className="workspace-copy">Scanning the configured universe using independent 4H, 1H, 15M and 5M histories. Only fully aligned confluence is ranked as a developing setup.</p>
+      <p className="workspace-copy">Browse the provider catalogue, choose a controlled scan universe, then compare independent 4H, 1H, 15M and 5M confluence. The catalogue is broader than the active scan list; only selected instruments are queried.</p>
+      <section className="catalogue-panel">
+        <div className="catalogue-heading"><strong>MARKET CATALOGUE</strong><span>{catalogueState} · {marketCatalogue.length.toLocaleString()} RECENTLY QUOTED INSTRUMENTS</span></div>
+        <div className="catalogue-tools"><input aria-label="Search market catalogue" value={catalogueQuery} onChange={event=>setCatalogueQuery(event.target.value)} placeholder="Search symbol or instrument name…" /><span>{selectedScanSymbols.length}/12 SELECTED</span></div>
+        <div className="catalogue-groups">{(['ALL','FX','CRYPTO','METALS','COMMODITIES','ENERGY','INDICES','STOCKS'] as ScannerMarket[]).map(value=><button key={value} className={scannerMarket===value?'active':''} onClick={()=>setScannerMarket(value)}>{value}</button>)}</div>
+        <div className="catalogue-list">
+          {marketCatalogue.filter(item=>(scannerMarket==='ALL'||item.market===scannerMarket)&&(!catalogueQuery||item.symbol.toLowerCase().includes(catalogueQuery.toLowerCase())||item.name.toLowerCase().includes(catalogueQuery.toLowerCase()))).slice(0,80).map(item=><label key={item.symbol} className="catalogue-item"><input type="checkbox" checked={selectedScanSymbols.includes(item.symbol)} disabled={!selectedScanSymbols.includes(item.symbol)&&selectedScanSymbols.length>=12} onChange={event=>setSelectedScanSymbols(current=>event.target.checked?[...current,item.symbol].slice(0,12):current.filter(value=>value!==item.symbol)} /><span><b>{item.symbol}</b><small>{item.name}</small></span><em>{item.market}</em><small>{item.provider}</small></label>)}
+          {!marketCatalogue.length&&<p className="analysis-muted">{catalogueState==='LOADING'?'Loading BiQuote catalogue…':catalogueError??'No catalogue instruments returned.'}</p>}
+        </div>
+        <div className="catalogue-footer"><span>{catalogueError??'BiQuote catalogue · quoted within the last 7 days · refreshed every 10 minutes'}</span><button onClick={()=>setSelectedScanSymbols(watchlist)}>RESET TO QUICK LIST</button></div>
+      </section>
       <div className="scanner-controls">
-        <div className="scanner-control-group" aria-label="Market filter">{(['ALL','FX','METALS','CRYPTO'] as ScannerMarket[]).map((value) => <button key={value} className={scannerMarket === value ? 'active' : ''} onClick={() => setScannerMarket(value)}>{value}</button>)}</div>
+        <span className="scanner-active-market">MARKET FILTER: {scannerMarket}</span>
         <div className="scanner-control-group" aria-label="Signal filter">{(['ALL','ALIGNED','WAIT','BULLISH','BEARISH'] as ScannerFilter[]).map((value) => <button key={value} className={scannerFilter === value ? 'active' : ''} onClick={() => setScannerFilter(value)}>{value}</button>)}</div>
         <div className="scanner-control-group" aria-label="Timeframe readiness filter">{(['ALL','4h','1h','15m','5m'] as ScannerTimeframe[]).map((value) => <button key={value} className={scannerTimeframe === value ? 'active' : ''} onClick={() => setScannerTimeframe(value)}>{value.toUpperCase()}</button>)}</div>
       </div>
-      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{watchlist.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
+      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{selectedScanSymbols.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
       {scannerError && <p className="analysis-warning">{scannerError}</p>}
       <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
         {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))&&(scannerTimeframe==='ALL'||row.timeframes.some(frame=>frame.timeframe===scannerTimeframe&&frame.ready))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small></td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
       </tbody></table></div>
       {!scannerRows.length && <p className="analysis-muted">Waiting for the first provider scan…</p>}
-      <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the seven configured symbols; no unverified instruments are added.</p>
+      <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the selected maximum of 12 instruments. BiQuote catalogue entries are candidates, not proof that every timeframe has usable history; unsupported or unavailable histories remain DATA ERROR / WAIT.</p>
     </section>}
 
     {activeWorkspace === 'pine' && <section className="workspace-panel">
