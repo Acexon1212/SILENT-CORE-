@@ -12,12 +12,26 @@ export function isCryptoSymbol(symbol) {
   return CRYPTO_SYMBOLS.has(value) || /^(BTC|ETH|SOL|XRP|ADA|DOGE|BNB)(USD|USDT|USDC)$/.test(value);
 }
 
-/** Approximate FX weekend closure in UTC; provider marketState always takes precedence. */
+/** FX weekend closure fallback follows New York 17:00, including daylight-saving shifts. */
 export function isForexWeekendClosed(timestampMs) {
   const date = new Date(timestampMs);
   const day = date.getUTCDay();
   const hour = date.getUTCHours();
-  return day === 6 || (day === 5 && hour >= 21) || (day === 0 && hour < 22);
+  let closeHourUtc = 22;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', timeZoneName: 'shortOffset',
+    }).formatToParts(date);
+    const offsetLabel = parts.find((part) => part.type === 'timeZoneName')?.value ?? '';
+    const match = offsetLabel.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+    if (match) {
+      const offset = (match[1] === '-' ? -1 : 1) *
+        (Number(match[2]) + Number(match[3] ?? 0) / 60);
+      closeHourUtc = 17 - offset;
+    }
+  } catch { /* Keep the conservative 22:00 UTC winter fallback. */ }
+  const openHourUtc = closeHourUtc;
+  return day === 6 || (day === 5 && hour >= closeHourUtc) || (day === 0 && hour < openHourUtc);
 }
 
 export function marketSession(symbol, providerState = 'unknown', timestampMs = Date.now()) {
