@@ -87,3 +87,22 @@
 .analysis-footnote,.analysis-muted{font-size:9px;line-height:1.5;color:#718398;margin:12px 0 0}
 .analysis-warning{font-size:10px;line-height:1.5;color:#e2b56c}
 @media(max-width:700px){.indicator-readout{padding:11px}.readout-grid{grid-template-columns:1fr}.readout-metrics{gap:9px 10px}}
+
+
+/* Multi-timeframe evidence panel */
+.confluence-panel{margin:0 0 14px;border:1px solid #2a3948;border-radius:6px;background:#0a111a;padding:13px}
+.confluence-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.confluence-heading h3{font-size:13px;margin:5px 0 0;color:#e1eaf3}
+.confluence-heading>strong{font-size:9px;letter-spacing:1px;padding:6px 8px;border:1px solid #526171;border-radius:4px;color:#c1ccd8}
+.confluence-heading>.confluence-aligned{border-color:#315747;color:#8fd1b2}
+.confluence-heading>.confluence-wait{border-color:#62523a;color:#dfbd82}
+.confluence-reason{font-size:10px;line-height:1.5;color:#a6b5c5;margin:10px 0}
+.confluence-frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.confluence-frame{display:flex;flex-direction:column;gap:5px;min-width:0;padding:9px 7px;border:1px solid #202d3a;border-radius:4px;background:#0d1621}
+.confluence-frame strong{font-size:9px;color:#8da1b6}
+.confluence-frame b{font-size:10px;color:#dce7f1;overflow-wrap:anywhere}
+.confluence-frame span{font-size:8px;color:#78899b;line-height:1.3}
+.confluence-meter{display:flex;justify-content:space-between;gap:12px;margin-top:11px;padding-top:10px;border-top:1px solid #202d3a}
+.confluence-meter span{font-size:8px;letter-spacing:.6px;color:#8192a5}
+.confluence-meter b{color:#dbe6f0;font-size:10px;margin-left:5px}
+@media(max-width:420px){.confluence-frames{grid-template-columns:repeat(2,minmax(0,1fr))}.confluence-meter{flex-direction:column;gap:7px}}
