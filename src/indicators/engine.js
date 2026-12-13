@@ -290,7 +290,7 @@ export function detectBalancedPriceRanges(bars, options = {}) {
     ranges.push({ low, high, formedAt: later.formedAt, index: later.index, mitigated: false });
   }
   for (const range of ranges) for (let i = range.index + 1; i < bars.length; i++) {
-    if (bars[i].low <= range.low || bars[i].high >= range.high) {
+    if (bars[i].low <= range.high && bars[i].high >= range.low) {
       range.mitigated = true; range.mitigatedAt = bars[i].time; break;
     }
   }
