@@ -148,8 +148,8 @@ export class MultiProviderFeed implements DataFeed {
 
   async close(): Promise<void> {
     this.lastCacheWrite.clear();
-    this.cache.close();
     await Promise.all([this.biquote.close(), this.kraken.close()]);
+    this.cache.close();
   }
 
   private async readCache(provider: MarketProviderId, request: BarsRequest): Promise<Bar[]> {
