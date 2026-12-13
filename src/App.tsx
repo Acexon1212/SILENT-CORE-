@@ -73,6 +73,71 @@ export default function App() {
   const [pineStatus, setPineStatus] = useState<PineRunStatus>('IDLE');
   const [pineError, setPineError] = useState<string | null>(null);
   const [pineResult, setPineResult] = useState<Extract<PineRunMessage,{ok:true}> | null>(null);
+  const stopPineScript = () => {
+    pineWorker.current?.terminate();
+    pineWorker.current = null;
+    if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
+    pineTimeout.current = null;
+    setPineStatus('IDLE');
+  };
+
+  const runPineScript = async () => {
+    stopPineScript();
+    setPineError(null);
+    setPineResult(null);
+    setPineStatus('LOADING DATA');
+    try {
+      const active = grid.current?.active();
+      const runSymbol = active?.widget.symbol() || symbol;
+      const rawInterval = active?.widget.interval() || interval;
+      const runInterval = intervals.includes(rawInterval as CandleInterval) ? rawInterval : interval;
+      if (!feed.current) throw new Error('Market feed is not ready.');
+      const bars = await feed.current.getBars({
+        symbol: runSymbol, exchange: providerForSymbol(runSymbol), interval: runInterval,
+        countBack: 500, noCache: true,
+      });
+      if (bars.length < 30) throw new Error('At least 30 current provider candles are required to run a script.');
+      const worker = new Worker(new URL('./pine/pine-worker.ts', import.meta.url), { type: 'module' });
+      pineWorker.current = worker;
+      setPineStatus('RUNNING');
+      pineTimeout.current = window.setTimeout(() => {
+        if (pineWorker.current !== worker) return;
+        worker.terminate();
+        pineWorker.current = null;
+        pineTimeout.current = null;
+        setPineStatus('ERROR');
+        setPineError('Execution exceeded the 10-second limit. The worker was terminated.');
+      }, 10_000);
+      worker.onmessage = (event: MessageEvent<PineRunMessage>) => {
+        if (pineWorker.current !== worker) return;
+        if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
+        pineTimeout.current = null;
+        pineWorker.current = null;
+        worker.terminate();
+        if (!event.data.ok) { setPineStatus('ERROR'); setPineError(event.data.error); return; }
+        setPineResult(event.data);
+        setPineStatus('READY');
+      };
+      worker.onerror = (event) => {
+        if (pineWorker.current !== worker) return;
+        if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
+        pineTimeout.current = null;
+        pineWorker.current = null;
+        worker.terminate();
+        setPineStatus('ERROR');
+        setPineError(event.message || 'Pine worker failed.');
+      };
+      worker.postMessage({ source: pineDraft, symbol: runSymbol, interval: runInterval, bars });
+    } catch (error) {
+      setPineStatus('ERROR');
+      setPineError(error instanceof Error ? error.message : 'Could not run Pine script.');
+    }
+  };
+
+  useEffect(() => () => {
+    pineWorker.current?.terminate();
+    if (pineTimeout.current !== null) window.clearTimeout(pineTimeout.current);
+  }, []);
 
   useEffect(() => {
     const online = () => setBrowserOnline(true);
