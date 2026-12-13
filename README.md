@@ -30,7 +30,7 @@ npm run dev
 - Symbol search uses whichever provider search endpoint is available instead of failing when one provider is down.
 - Quote age/stale status is displayed; the selected source is attributed.
 - PWA vector icons are included; the service worker caches same-origin app bundles and can return cached app assets offline.
-- Node's built-in test runner verifies the explicit initial market-provider routing.
+- Node's built-in test runner covers provider routing, OHLC validation, realtime reconnects, indicator calculations, scanner logic, Pine policy/runtime integration and research safeguards.
 - Read-only: no broker connection, order ticket or execution path.
 
 ## Data limitations
@@ -48,9 +48,21 @@ npm run dev
 - Mitigation and inversion rules are explicit algorithmic definitions, not universal SMC standards; validate settings against the chart/instrument before relying on them.
 
 ## Pine Script research
-GitHub research identified LuxAlgo/PineTS as the best runtime candidate for a future in-app Pine Lab. Separate GitHub projects demonstrate Pine editors and chart integration, but none is a drop-in fit for OpenAlgo Charts. No Pine runtime has been added to the app yet. See research/PINE_SCRIPT_RUNTIME_REVIEW.md for compatibility, licence, security and integration considerations.
+- Pine Lab runs the pinned PineTS 0.13.1 runtime in a dedicated Web Worker using the active chart's provider OHLC candles (up to 500 bars); it does not fetch a separate exchange feed.
+- Only versioned indicator() scripts are accepted. Strategy execution, external imports and request.* multi-timeframe/external data calls are disabled.
+- Source length and history are bounded. A 10-second host timeout terminates the worker; a static policy rejects known browser, network, storage, dynamic-code and prototype-access identifiers.
+- The worker is not a hardened security sandbox. Run only scripts you trust; the source policy is defence-in-depth, not a guarantee against every malicious or pathological script.
+- PineTS 0.13.1 support is partial, not TradingView parity. Current chart adapter renders plot output as line series; advanced plot styles/fills/shapes and full Pine compatibility are not claimed.
+- PineTS is AGPL-3.0-only; its licence and source attribution are included in the application/repository. Review licence obligations before redistribution or changing deployment architecture.
+- See research/PINE_SCRIPT_RUNTIME_REVIEW.md for compatibility, licence, security and integration details.
 
 ## Research
 - `research/MARKET_DATA_PROVIDER_REVIEW.md` — provider coverage, licence notes and routing decision.
 - `research/PINE_SCRIPT_RUNTIME_REVIEW.md` — Pine runtime candidates and proposed Pine Lab.
 - `research/CHECKPOINT_3_STATUS.md` — verification status and checkpoint exit criteria.
+
+
+## Production validation
+- Checkpoint 12 is in progress. Automated CI now runs a production dependency audit (npm audit --omit=dev --audit-level=high) in addition to typechecking, unit tests and the production build.
+- Live quote mapping rejects missing/invalid provider timestamps and crossed or inconsistent bid/ask/mid values; it never substitutes local receive time for missing market time.
+- Real Android installation, portrait/landscape interaction, Nigerian mobile-network reachability, provider quote freshness, offline/reconnect behaviour and multi-market candle history still require physical-device verification. Passing CI does not verify these conditions.
