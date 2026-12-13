@@ -5,22 +5,12 @@ import type {
 import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
 import { getKrakenQuote, KrakenFeed } from './kraken';
 import { CandleCache } from './bar-cache';
+import { providerForSymbol, providerLabel, type MarketProviderId } from './provider-routing.js';
+export { providerForSymbol, providerLabel } from './provider-routing.js';
+export type { MarketProviderId } from './provider-routing.js';
 
-export type MarketProviderId = 'BiQuote' | 'Kraken';
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: FeedStatus, detail?: string) => void;
-
-const KRAKEN_PAIRS = new Set(['BTCUSD', 'ETHUSD', 'SOLUSD']);
-function cleanSymbol(symbol: string): string {
-  return symbol.toUpperCase().replace(/[\/_-]/g, '');
-}
-
-export function providerForSymbol(symbol: string): MarketProviderId {
-  return KRAKEN_PAIRS.has(cleanSymbol(symbol)) ? 'Kraken' : 'BiQuote';
-}
-export function providerLabel(symbol: string): string {
-  return providerForSymbol(symbol) === 'Kraken' ? 'KRAKEN SPOT' : 'BIQUOTE';
-}
 
 export class MultiProviderFeed implements DataFeed {
   private readonly biquote = new BiQuoteFeed();
