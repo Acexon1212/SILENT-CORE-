@@ -33,7 +33,7 @@ function scoreTimeframe(snapshot, timeframe) {
   const recentSweep = [...(i.liquiditySweeps ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= recentWindow);
   add('Liquidity sweep', directionOf(recentSweep?.direction), 1, recentSweep ? 'Recent confirmed sweep of a prior pivot' : 'No recent confirmed sweep');
 
-  const recentDisplacement = [...(i.displacement ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= 20 * 60 * 60);
+  const recentDisplacement = [...(i.displacement ?? [])].reverse().find((x) => x.confirmed && snapshot.lastTime - x.time <= recentWindow);
   const activeZones = [
     ...(i.fairValueGaps ?? []).filter((x) => !x.mitigated),
     ...(i.inverseFairValueGaps ?? []).filter((x) => !x.mitigated),
@@ -41,7 +41,11 @@ function scoreTimeframe(snapshot, timeframe) {
   ];
   const zoneDirection = activeZones.some((x) => x.direction === 'bullish') && !activeZones.some((x) => x.direction === 'bearish')
     ? 'bullish' : activeZones.some((x) => x.direction === 'bearish') && !activeZones.some((x) => x.direction === 'bullish') ? 'bearish' : 'neutral';
-  const imbalanceDirection = directionOf(recentDisplacement?.direction ?? zoneDirection);
+  const displacementDirection = directionOf(recentDisplacement?.direction);
+  if (displacementDirection !== 'neutral' && zoneDirection !== 'neutral' && displacementDirection !== zoneDirection) {
+    conflicts.push('Recent displacement conflicts with active imbalance zones');
+  }
+  const imbalanceDirection = displacementDirection !== 'neutral' ? displacementDirection : zoneDirection;
   add('Imbalance / displacement', imbalanceDirection, 1, recentDisplacement ? 'Recent displacement candle' : activeZones.length ? 'Active unmitigated price zones' : 'No active imbalance evidence');
 
   const direction = bullish > bearish ? 'bullish' : bearish > bullish ? 'bearish' : 'neutral';
