@@ -30,17 +30,27 @@ function mapBar(raw: unknown): Bar | null {
   if (high < Math.max(open, close) || low > Math.min(open, close) || high < low) return null;
   return { time, open, high, low, close };
 }
-function mapTick(raw: TickPayload): Quote | null {
-  const symbol = typeof raw.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
-  const bid = raw.bid; const ask = raw.ask;
-  const timestamp = typeof raw.timestamp === 'string' ? raw.timestamp : new Date().toISOString();
-  const mid = isFiniteNumber(raw.mid) ? raw.mid : isFiniteNumber(bid) && isFiniteNumber(ask) ? (bid + ask) / 2 : Number.NaN;
-  if (!symbol || !isFiniteNumber(bid) || !isFiniteNumber(ask) || !Number.isFinite(mid)) return null;
-  const age = Math.max(0, Math.floor((Date.now() - (Date.parse(timestamp) || Date.now())) / 1000));
-  return { symbol, bid, ask, mid, spread: isFiniteNumber(raw.spread) ? raw.spread : ask - bid, timestamp,
+export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
+  const symbol = typeof raw?.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
+  const bid = raw?.bid; const ask = raw?.ask;
+  const timeSeconds = toUtcSeconds(raw?.timestamp);
+  const mid = isFiniteNumber(raw?.mid) ? raw.mid
+    : isFiniteNumber(bid) && isFiniteNumber(ask) ? (bid + ask) / 2 : Number.NaN;
+  if (!symbol || !isFiniteNumber(bid) || !isFiniteNumber(ask) || !Number.isFinite(mid) ||
+      bid <= 0 || ask <= 0 || ask < bid || mid < bid || mid > ask || timeSeconds === null) return null;
+  const timestampMs = timeSeconds * 1000;
+  const age = Math.floor((nowMs - timestampMs) / 1000);
+  // A missing timestamp must never be replaced with the local receive time:
+  // doing so would make an old or malformed quote appear freshly updated.
+  if (!Number.isFinite(age) || age < -60) return null;
+  const providerAge = raw.quoteAgeSeconds;
+  const quoteAgeSeconds = isFiniteNumber(providerAge) && providerAge >= 0 ? providerAge : Math.max(0, age);
+  const timestamp = new Date(timestampMs).toISOString();
+  const spread = isFiniteNumber(raw.spread) && raw.spread >= 0 ? raw.spread : ask - bid;
+  return { symbol, bid, ask, mid, spread, timestamp,
     source: typeof raw.source === 'string' ? raw.source : 'BiQuote',
     marketState: typeof raw.marketState === 'string' ? raw.marketState : 'unknown',
-    stale: raw.stale === true, quoteAgeSeconds: isFiniteNumber(raw.quoteAgeSeconds) ? raw.quoteAgeSeconds : age };
+    stale: raw.stale === true, quoteAgeSeconds };
 }
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
