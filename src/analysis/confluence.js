@@ -68,7 +68,7 @@ export function buildMultiTimeframeConfluence(snapshots, options = {}) {
   const higherDirections = higher.filter((row) => row.ready && row.direction !== 'neutral').map((row) => row.direction);
   const lowerDirections = lower.filter((row) => row.ready && row.direction !== 'neutral').map((row) => row.direction);
   const higherAligned = higherDirections.length >= 2 && higherDirections.every((x) => x === dominant);
-  const lowerAligned = lowerDirections.length >= 1 && lowerDirections.every((x) => x === dominant);
+  const lowerAligned = lowerDirections.length === 2 && lowerDirections.every((x) => x === dominant);
   const conflict = readyRows.some((row) => row.conflicts.length) ||
     (higherDirections.length > 0 && higherDirections.some((x) => x !== dominant)) ||
     (lowerDirections.length > 0 && lowerDirections.some((x) => x !== dominant));
