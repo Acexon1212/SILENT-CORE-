@@ -4,6 +4,8 @@ export type PinePolicyResult = { ok: true; version: PineVersion } | { ok: false;
 export const PINE_MAX_SOURCE_LENGTH = 20_000;
 export const PINE_MAX_BARS = 500;
 
+const BLOCKED_RUNTIME_IDENTIFIERS = /\\b(?:globalThis|window|document|fetch|XMLHttpRequest|WebSocket|EventSource|Worker|SharedWorker|importScripts|eval|Function|postMessage|indexedDB|localStorage|sessionStorage|caches|navigator|location|process|require|crypto|WebAssembly|setTimeout|setInterval|constructor|prototype|__proto__)\\b/i;
+
 export function validatePineIndicator(source: string): PinePolicyResult {
   if (typeof source !== 'string' || !source.trim()) return { ok: false, error: 'Enter a Pine Script indicator first.' };
   if (source.length > PINE_MAX_SOURCE_LENGTH) return { ok: false, error: `Script exceeds the ${PINE_MAX_SOURCE_LENGTH.toLocaleString()} character limit.` };
