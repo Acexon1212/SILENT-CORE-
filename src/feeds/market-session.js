@@ -1,0 +1,47 @@
+const CRYPTO_SYMBOLS = new Set(['BTCUSD','ETHUSD','SOLUSD','BTCUSDT','ETHUSDT','SOLUSDT']);
+const CURRENCIES = new Set(['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD','SEK','NOK','DKK','SGD','HKD','MXN','ZAR','TRY','PLN','CNH']);
+
+export function isForexSymbol(symbol) {
+  const value = String(symbol ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+  return value.length === 6 && !CRYPTO_SYMBOLS.has(value) &&
+    CURRENCIES.has(value.slice(0, 3)) && CURRENCIES.has(value.slice(3));
+}
+
+export function isCryptoSymbol(symbol) {
+  const value = String(symbol ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+  return CRYPTO_SYMBOLS.has(value) || /^(BTC|ETH|SOL|XRP|ADA|DOGE|BNB)(USD|USDT|USDC)$/.test(value);
+}
+
+/** Approximate FX weekend closure in UTC; provider marketState always takes precedence. */
+export function isForexWeekendClosed(timestampMs) {
+  const date = new Date(timestampMs);
+  const day = date.getUTCDay();
+  const hour = date.getUTCHours();
+  return day === 6 || (day === 5 && hour >= 21) || (day === 0 && hour < 22);
+}
+
+export function marketSession(symbol, providerState = 'unknown', timestampMs = Date.now()) {
+  const state = String(providerState ?? 'unknown').toLowerCase();
+  if (state === 'open' || state === 'trading') return 'OPEN';
+  if (state === 'closed' || state === 'halted') return 'CLOSED';
+  if (isCryptoSymbol(symbol)) return 'OPEN';
+  if (isForexSymbol(symbol) && isForexWeekendClosed(timestampMs)) return 'CLOSED';
+  return 'UNKNOWN';
+}
+
+export function quoteFreshness(quote, nowMs = Date.now(), thresholdSeconds = 60) {
+  const age = Number.isFinite(quote?.quoteAgeSeconds)
+    ? Math.max(0, quote.quoteAgeSeconds)
+    : Number.isFinite(Date.parse(quote?.timestamp))
+      ? Math.max(0, Math.floor((nowMs - Date.parse(quote.timestamp)) / 1000))
+      : Infinity;
+  const session = marketSession(quote?.symbol, quote?.marketState, nowMs);
+  if (session === 'CLOSED') return { state: 'CLOSED', stale: false, ageSeconds: age };
+  const threshold = isCryptoSymbol(quote?.symbol) ? thresholdSeconds : Math.max(thresholdSeconds, 90);
+  return { state: session, stale: age > threshold, ageSeconds: age };
+}
+
+export function isExpectedForexClosure(symbol, timestampSeconds) {
+  if (!isForexSymbol(symbol)) return false;
+  return isForexWeekendClosed(timestampSeconds * 1000);
+}
