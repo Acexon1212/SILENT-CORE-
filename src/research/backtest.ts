@@ -45,7 +45,6 @@ function metricsForRange(
   let cash = config.initialCapital;
   let quantity = 0;
   let entryEquity = 0;
-  let entryTime = 0;
   let wins = 0;
   let grossProfit = 0;
   let grossLoss = 0;
@@ -62,7 +61,6 @@ function metricsForRange(
       const fill = nextOpen * buyCost;
       quantity = cash * (1 - fee) / fill;
       entryEquity = cash;
-      entryTime = bars[i + 1].time;
       cash = 0;
     } else if (quantity > 0 && crossDown) {
       const exit = quantity * nextOpen * sellCost * (1 - fee);
@@ -72,7 +70,6 @@ function metricsForRange(
       cash = exit;
       quantity = 0;
       entryEquity = 0;
-      entryTime = 0;
     }
     const equity = equityAt(bars[i + 1].close);
     peak = Math.max(peak, equity);
@@ -85,6 +82,8 @@ function metricsForRange(
     trades += 1;
     if (pnl > 0) { wins += 1; grossProfit += pnl; } else grossLoss += Math.abs(pnl);
     cash = exit;
+    peak = Math.max(peak, cash);
+    if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - cash) / peak);
   }
   const finalEquity = cash;
   const firstFill = bars[Math.min(start + 1, end - 1)].open * buyCost;
