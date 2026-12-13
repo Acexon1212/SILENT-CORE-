@@ -18,8 +18,8 @@ const INTERVALS: Record<string, number> = {
 type Status = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: Status, detail?: string) => void;
 type QuoteListener = (quote: Quote) => void;
-type BarListener = { onBar: (bar: Bar, meta?: LiveBarMeta) => void; onResync?: () => void };
-type KrakenFrame = { channel?: unknown; type?: unknown; data?: unknown; error?: unknown };
+type BarListener = { onBar: (bar: Bar, meta?: LiveBarMeta) => void; onResync?: () => void; seedFrom?: Bar };
+type KrakenFrame = { channel?: unknown; type?: unknown; data?: unknown; error?: unknown; success?: unknown; method?: unknown };
 type RestResponse = { error?: unknown; result?: unknown };
 
 function normaliseSymbol(value: string): string {
@@ -179,6 +179,11 @@ class KrakenRealtime {
     const first = set.size === 0;
     set.add(listener);
     this.barListeners.set(subscriptionKey, set);
+    if (listener.seedFrom && (!this.latestBars.has(subscriptionKey) ||
+      listener.seedFrom.time >= this.latestBars.get(subscriptionKey)!.time)) {
+      this.latestBars.set(subscriptionKey, { ...listener.seedFrom });
+      this.authoritativeBars.add(subscriptionKey);
+    }
     this.connect();
     if (first) this.syncSubscriptions();
     return () => {
@@ -280,7 +285,7 @@ class KrakenRealtime {
     const addTrades = [...activeTrades].filter((value) => !this.sentTrades.has(value));
     const removeTrades = [...this.sentTrades].filter((value) => !activeTrades.has(value));
     if (addTrades.length) {
-      this.send({ method: 'subscribe', params: { channel: 'trade', symbol: addTrades, snapshot: true } });
+      this.send({ method: 'subscribe', params: { channel: 'trade', symbol: addTrades, snapshot: false } });
       addTrades.forEach((value) => this.sentTrades.add(value));
     }
     if (removeTrades.length) {
@@ -291,8 +296,10 @@ class KrakenRealtime {
   private handleMessage(raw: string): void {
     let frame: KrakenFrame;
     try { frame = JSON.parse(raw) as KrakenFrame; } catch { return; }
-    if (frame.type === 'status' && frame.error) {
-      this.setStatus('error', `Kraken subscription error: ${String(frame.error)}`);
+    if (frame.success === false || frame.error !== undefined) {
+      const detail = typeof frame.error === 'string' ? frame.error : 'Kraken rejected a market-data subscription.';
+      const method = typeof frame.method === 'string' ? ` (${frame.method})` : '';
+      this.setStatus('error', `Kraken subscription error${method}: ${detail}`);
       return;
     }
     if (!Array.isArray(frame.data)) return;
@@ -318,7 +325,13 @@ class KrakenRealtime {
                 high: Math.max(previous.high, trade.price),
                 low: Math.min(previous.low, trade.price),
                 close: trade.price,
-                ...(previous.volume === undefined ? {} : { volume: previous.volume }),
+                ...(previous.volume === undefined ? {} : {
+                  // Historical/official OHLC volume already includes its trades.
+                  // A locally-built provisional candle accumulates only trade deltas.
+                  volume: this.authoritativeBars.has(subscriptionKey)
+                    ? previous.volume
+                    : previous.volume + trade.quantity,
+                }),
               }
             : {
                 time: bucket, open: trade.price, high: trade.price,
@@ -426,7 +439,7 @@ export class KrakenFeed implements DataFeed {
     options?: BarSubscriptionOptions,
   ): UnsubscribeFn {
     return this.realtime.subscribeBars(request.symbol, request.interval, {
-      onBar, onResync: options?.onResync,
+      onBar, onResync: options?.onResync, seedFrom: options?.seedFrom,
     });
   }
   subscribeQuote(symbol: string, listener: QuoteListener): UnsubscribeFn {
