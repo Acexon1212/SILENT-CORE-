@@ -14,7 +14,7 @@
 - Multi-chart grid layouts (1x1, 1x2, 2x1, 2x2), active chart selection, cross-chart crosshair/viewport links and compact chart switching are implemented.
 - Phone-sized touch devices use a 960 CSS-pixel compact grid threshold, so a landscape phone keeps one active chart full-size and switches between other charts with chart tabs rather than squeezing several charts side-by-side.
 - Portrait phone chart height is increased to a responsive 56svh, bounded between 350px and 640px.
-- Landscape phone mode hides duplicate page-level symbol/timeframe controls, app workspace navigation, quote strip, watchlist and secondary analysis/footer panels. OpenAlgo's own mobile header and bottom Draw/Studies/Objects/More controls remain available, while the chart host flexes to the remaining viewport.
+- Landscape phone mode hides the app brand header, duplicate page-level symbol/timeframe controls, workspace navigation, quote strip, watchlist and secondary analysis/footer panels. OpenAlgo's own mobile header and bottom Draw/Studies/Objects/More controls remain available; a compact feed/source status strip remains visible and the chart host flexes to the remaining viewport.
 
 ## Verification and boundaries
 
