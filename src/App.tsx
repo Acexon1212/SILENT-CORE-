@@ -42,6 +42,15 @@ function equityPolyline(points: Array<{ time: number; equity: number }>): string
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
 }
+function drawdownPolyline(points: Array<{ time: number; drawdownPct: number }>): string {
+  if (points.length < 2) return '';
+  const max = Math.max(1, ...points.map((point) => point.drawdownPct));
+  return points.map((point, index) => {
+    const x = 5 + index / (points.length - 1) * 290;
+    const y = 5 + point.drawdownPct / max * 75;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
 
 export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
@@ -782,6 +791,18 @@ export default function App() {
         })}</div>
         <p>Chronological split: development 60% · validation 20% · final test 20%. The test segment is not used to tune parameters.</p>
         <div className="research-equity"><strong>FINAL TEST · EQUITY CURVE</strong><svg viewBox="0 0 300 90" role="img" aria-label="Test segment equity curve"><polyline points={equityPolyline(researchRun.result.splits.test.equityCurve)} /></svg></div>
+        <div className="research-equity research-drawdown"><strong>FINAL TEST · DRAWDOWN CURVE</strong><svg viewBox="0 0 300 90" role="img" aria-label="Test segment drawdown curve"><polyline points={drawdownPolyline(researchRun.result.splits.test.drawdownCurve)} /></svg></div>
+        <div className="research-walkforward">
+          <strong>FIXED-RULE ROLLING HOLDOUT · 3 SEQUENTIAL WINDOWS</strong>
+          <p>First 50% of history supplies expanding indicator warm-up; the remaining history is evaluated in three sequential out-of-sample windows. EMA parameters stay fixed; no retraining or parameter search occurs.</p>
+          <div className="research-result-grid">{researchRun.result.walkForward.map((fold,index) => <article className="research-result-card" key={index}>
+            <span className="eyebrow">WINDOW {index + 1} · {fold.bars} BARS</span>
+            <b className="research-return">{formatMetric(fold.netReturnPct,2)}%</b>
+            <span>Max drawdown: {formatMetric(fold.maxDrawdownPct,2)}%</span>
+            <span>Trades: {fold.trades} · Win rate: {fold.winRate === null ? '—' : `${formatMetric(fold.winRate,1)}%`}</span>
+            <span>Final equity: {formatMetric(fold.finalEquity,2)}</span>
+          </article>)}</div>
+        </div>
         <details><summary>Final test trade ledger ({researchRun.result.splits.test.tradesLog.length} trades)</summary>
           <div className="research-ledger-wrap"><table className="research-ledger"><thead><tr><th>ENTRY</th><th>EXIT</th><th>ENTRY PRICE</th><th>EXIT PRICE</th><th>NET PNL</th><th>RETURN</th><th>EXIT</th></tr></thead>
             <tbody>{researchRun.result.splits.test.tradesLog.slice(-50).map((trade,index) => <tr key={`${trade.entryTime}-${trade.exitTime}-${index}`}>
