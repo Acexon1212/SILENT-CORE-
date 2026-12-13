@@ -40,3 +40,25 @@ test('adjusts fallback FX weekend opening for US daylight saving time',()=>{
   assert.equal(marketSession('EURUSD','unknown',utc('2026-12-13T21:30:00Z')),'CLOSED');
   assert.equal(marketSession('EURUSD','unknown',utc('2026-12-13T22:30:00Z')),'UNKNOWN');
 });
+
+
+test('quote age advances from provider timestamp while market is closed', () => {
+  const receivedAt = utc('2026-12-13T12:00:00Z');
+  const quote = {
+    symbol: 'EURUSD', marketState: 'closed', quoteAgeSeconds: 5,
+    timestamp: new Date(receivedAt - 5000).toISOString(),
+  };
+  const later = quoteFreshness(quote, receivedAt + 60_000);
+  assert.equal(later.state, 'CLOSED');
+  assert.equal(later.ageSeconds, 65);
+  assert.equal(later.stale, false);
+});
+
+test('quote age advances from timestamp even when provider age snapshot is absent', () => {
+  const receivedAt = utc('2026-12-13T12:00:00Z');
+  const later = quoteFreshness({
+    symbol: 'EURUSD', marketState: 'closed',
+    timestamp: new Date(receivedAt - 10_000).toISOString(),
+  }, receivedAt + 30_000);
+  assert.equal(later.ageSeconds, 40);
+});
