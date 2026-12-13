@@ -10,7 +10,7 @@ export function rankMarketScanRows(rows) {
       direction: aligned ? result.direction : 'neutral',
       evidencePercent: aligned ? evidencePercent : null,
       timeframes: result?.rows ?? ['4h','1h','15m','5m'].map((timeframe) => ({ timeframe, ready:false, direction:'neutral' })),
-      provider: row.provider ?? (row.market === 'CRYPTO' ? 'KRAKEN SPOT' : 'BIQUOTE'),
+      provider: row.provider ?? 'BIQUOTE',
     };
   }).sort((a,b) => {
     if (a.state !== b.state) return a.state === 'ALIGNED' ? -1 : 1;
