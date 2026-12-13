@@ -5,7 +5,7 @@ import 'openalgo-charts/indicators';
 import './indicators/register-smc';
 import './indicators/register-smc-advanced';
 import { type CandleInterval, type Quote } from './feeds/biquote';
-import { MultiProviderFeed, getMarketQuote, providerForSymbol, providerLabel, type CacheHealth } from './feeds/market-feed';
+import { MultiProviderFeed, getMarketQuote, providerLabel, type CacheHealth } from './feeds/market-feed';
 import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
@@ -49,7 +49,7 @@ export default function App() {
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
   const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([
-    {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
+    {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO',provider:'BiQuote',assetClass:'Crypto Spot'},
     {symbol:'ETHUSD',name:'Ether / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
     {symbol:'SOLUSD',name:'Solana / US Dollar',market:'CRYPTO',provider:'Kraken Spot',assetClass:'Crypto Spot'},
   ]);
