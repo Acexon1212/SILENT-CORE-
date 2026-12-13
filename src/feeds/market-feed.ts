@@ -27,6 +27,7 @@ export class MultiProviderFeed implements DataFeed {
   private activeSymbol = 'EURUSD';
   private readonly qualityReports = new Map<string, BarQualityReport>();
   private readonly lastBarTimes = new Map<string, number>();
+  private readonly lastBars = new Map<string, Bar>();
   private cacheHealth: CacheHealth = { state: 'READY' };
 
   getCacheHealth(): CacheHealth { return this.cacheHealth; }
@@ -53,18 +54,26 @@ export class MultiProviderFeed implements DataFeed {
       if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars)
         .then(() => this.setCacheHealth()).catch((error: unknown) => this.setCacheHealth(error));
     } catch (error) {
+      // Authoritative reconnect repairs must not silently fall back to stale
+      // IndexedDB data; the chart needs to know the network refresh failed.
+      if (request.noCache) throw error;
       const cached = await this.readCache(providerId, request);
       if (cached.length) {
         const result = sanitizeBars(cached, request.interval, Date.now(), { symbol: request.symbol });
         this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
         this.onQuality?.(request.symbol, request.interval, result.report);
-        if (result.bars.length) this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
+        if (result.bars.length) {
+          const key = `${providerId}|${request.symbol.toUpperCase()}|${request.interval}`;
+          const tail = result.bars[result.bars.length - 1]!;
+          this.lastBarTimes.set(key, tail.time);
+          this.lastBars.set(key, tail);
+        }
         return result.bars;
       }
       throw error;
     }
 
-    const cached = await this.readCache(providerId, request);
+    const cached = request.noCache ? [] : await this.readCache(providerId, request);
     const combined = new Map<number, Bar>();
     for (const bar of cached) combined.set(bar.time, bar);
     for (const bar of liveBars) combined.set(bar.time, bar);
@@ -76,7 +85,10 @@ export class MultiProviderFeed implements DataFeed {
         (request.to === undefined || bar.time <= request.to))
       .slice(-Math.max(1, Math.min(request.countBack ?? 500, 12000)));
     if (visibleBars.length) {
-      this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, visibleBars[visibleBars.length - 1].time);
+      const key = `${providerId}|${request.symbol.toUpperCase()}|${request.interval}`;
+      const tail = visibleBars[visibleBars.length - 1]!;
+      this.lastBarTimes.set(key, tail.time);
+      this.lastBars.set(key, tail);
     }
     return visibleBars;
   }
@@ -118,8 +130,14 @@ export class MultiProviderFeed implements DataFeed {
       },
       onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
     });
-    const lastKnown = this.lastBarTimes.get(seriesKey);
-    if (lastKnown !== undefined) recovery.seed(lastKnown);
+    // The chart's seed is the full OHLCV snapshot, not just its timestamp.
+    // Live candle builders need the real open and volume to continue this bucket.
+    const seed = options?.seedFrom ?? this.lastBars.get(seriesKey);
+    if (seed) recovery.seed(seed.time);
+    else {
+      const lastKnown = this.lastBarTimes.get(seriesKey);
+      if (lastKnown !== undefined) recovery.seed(lastKnown);
+    }
     const stopProvider = this.provider(request.symbol).subscribeBars(request, (bar, meta) => {
       void recovery.push(bar, meta);
     }, {
@@ -148,6 +166,8 @@ export class MultiProviderFeed implements DataFeed {
 
   async close(): Promise<void> {
     this.lastCacheWrite.clear();
+    this.lastBars.clear();
+    this.lastBarTimes.clear();
     await Promise.all([this.biquote.close(), this.kraken.close()]);
     this.cache.close();
   }
