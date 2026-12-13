@@ -42,7 +42,6 @@ export class MultiProviderFeed implements DataFeed {
       if (cached.length) {
         const result = sanitizeBars(cached, request.interval);
         this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
-    this.onQuality?.(request.symbol, request.interval, result.report);
         this.onQuality?.(request.symbol, request.interval, result.report);
         if (result.bars.length) this.lastBarTimes.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.bars[result.bars.length - 1].time);
         return result.bars;
@@ -56,6 +55,7 @@ export class MultiProviderFeed implements DataFeed {
     for (const bar of liveBars) combined.set(bar.time, bar);
     const result = sanitizeBars([...combined.values()], request.interval);
     this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
+    this.onQuality?.(request.symbol, request.interval, result.report);
     const visibleBars = result.bars
       .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
         (request.to === undefined || bar.time <= request.to))
@@ -131,6 +131,7 @@ export class MultiProviderFeed implements DataFeed {
 
   async close(): Promise<void> {
     this.lastCacheWrite.clear();
+    this.cache.close();
     await Promise.all([this.biquote.close(), this.kraken.close()]);
   }
 
