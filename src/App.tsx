@@ -302,8 +302,8 @@ export default function App() {
     let alive = true;
     let running = false;
     const currentFeed = feed.current;
-    const universe = Object.entries(watchlistGroups).flatMap(([market, symbols]) =>
-      symbols.map((item) => ({ symbol: item, market: market as ScannerMarket })));
+    const universe: Array<{ symbol: string; market: Exclude<ScannerMarket, 'ALL'> }> = (['FX', 'METALS', 'CRYPTO'] as const).flatMap((market) =>
+      watchlistGroups[market].map((item) => ({ symbol: item, market })));
     const scan = async () => {
       if (running) return;
       running = true; setScannerBusy(true); setScannerError(null);
