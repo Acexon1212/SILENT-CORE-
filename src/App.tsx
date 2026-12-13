@@ -165,6 +165,27 @@ export default function App() {
     }
   };
 
+  const runResearchBacktest = async () => {
+    setResearchBusy(true);
+    setResearchError(null);
+    setResearchRun(null);
+    try {
+      const active = grid.current?.active();
+      const runSymbol = active?.widget.symbol() || symbol;
+      const runInterval = active?.widget.interval() || interval;
+      if (!feed.current) throw new Error('Market feed is not ready.');
+      const bars = await feed.current.getBars({
+        symbol: runSymbol, exchange: providerForSymbol(runSymbol), interval: runInterval,
+        countBack: 500, noCache: true,
+      });
+      const result = runEmaCrossoverResearch(bars, researchConfig);
+      setResearchRun({ symbol: runSymbol, interval: runInterval, result });
+    } catch (error) {
+      setResearchError(error instanceof Error ? error.message : 'Research backtest failed.');
+    } finally {
+      setResearchBusy(false);
+    }
+  };
   useEffect(() => () => {
     pineWorker.current?.terminate();
     pineSeries.current.forEach((series) => series.remove());
