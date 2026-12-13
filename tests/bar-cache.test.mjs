@@ -16,7 +16,7 @@ test('persists, orders and updates candles by provider series and timestamp', as
   cache.close();
 });
 
-test('trims each series to the configured 12,000 candle retention limit', async () => {
+test('trims each series to its configured retention limit', async () => {
   const cache = new CandleCache(3, 1);
   const rows = Array.from({ length: 5 }, (_, i) => bar(1_000_000 + i * 60));
   await cache.save('Kraken', 'ETHUSD', '1m', rows);
@@ -36,4 +36,29 @@ test('reports unavailable storage instead of silently claiming a cache write', a
   } finally {
     globalThis.indexedDB = original;
   }
+});
+
+test('reclaims oldest records and retries after a quota exception', async () => {
+  const cache = new CandleCache();
+  await cache.save('Kraken', 'BTCUSD', '1m', [bar(60), bar(120), bar(180), bar(240), bar(300)]);
+  const prototype = IDBObjectStore.prototype;
+  const originalPut = prototype.put;
+  let failOnce = true;
+  prototype.put = function (...args) {
+    if (failOnce) {
+      failOnce = false;
+      throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+    }
+    return originalPut.apply(this, args);
+  };
+  try {
+    await cache.save('Kraken', 'BTCUSD', '1m', [bar(360)]);
+  } finally {
+    prototype.put = originalPut;
+  }
+  const rows = await cache.read('Kraken', 'BTCUSD', '1m');
+  assert.equal(rows.at(-1).time, 360);
+  assert.equal(rows.length, 5);
+  assert.equal(rows.some((row) => row.time === 60), false);
+  cache.close();
 });
