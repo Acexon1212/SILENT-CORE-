@@ -69,8 +69,8 @@ function metricsForRange(
   let maxDrawdown = 0;
 
   const equityAt = (price: number) => quantity > 0 ? quantity * price * sellCost * (1 - fee) : cash;
-  for (let i = Math.max(start, 1); i < end - 1; i += 1) {
-    const warmedUp = i >= config.slowLength * 3;
+  for (let i = start; i < end - 1; i += 1) {
+    const warmedUp = i > 0 && i >= config.slowLength * 3;
     const crossUp = warmedUp && fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
     const crossDown = warmedUp && fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
     const nextOpen = bars[i + 1].open;
