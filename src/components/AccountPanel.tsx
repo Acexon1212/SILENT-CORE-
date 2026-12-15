@@ -4,10 +4,11 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 type Props = {
   client: SupabaseClient;
   archiveState: string;
+  archiveDetail: string;
   onUserChange: (user: User | null) => void;
 };
 
-export function AccountPanel({ client, archiveState, onUserChange }: Props) {
+export function AccountPanel({ client, archiveState, archiveDetail, onUserChange }: Props) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
@@ -98,6 +99,7 @@ export function AccountPanel({ client, archiveState, onUserChange }: Props) {
       {user ? <>
         <strong>{user.email ?? 'Authenticated account'}</strong>
         <span className="account-archive-state">CANDLE ARCHIVE · {archiveState}</span>
+        {archiveDetail && <p className="account-message">{archiveDetail}</p>}
         <button className="account-submit" type="button" disabled={busy} onClick={() => void signOut()}>
           {busy ? 'PLEASE WAIT…' : 'SIGN OUT'}
         </button>
