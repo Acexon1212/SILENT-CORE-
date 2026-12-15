@@ -9,11 +9,16 @@ export class SupabaseCandleBridge {
   private userId: string | null = null;
   private channelReady = false;
   private connectPromise: Promise<CandleArchiveState> | null = null;
+  private readonly client: SupabaseClient<Database>;
+  private readonly onState: (state: CandleArchiveState) => void;
 
   constructor(
-    private readonly client: SupabaseClient<Database>,
-    private readonly onState: (state: CandleArchiveState) => void = () => {},
-  ) {}
+    client: SupabaseClient<Database>,
+    onState: (state: CandleArchiveState) => void = () => {},
+  ) {
+    this.client = client;
+    this.onState = onState;
+  }
 
   connect(): Promise<CandleArchiveState> {
     if (this.connectPromise) return this.connectPromise;
