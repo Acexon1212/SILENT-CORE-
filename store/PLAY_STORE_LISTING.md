@@ -32,9 +32,12 @@ Finance
 ## Suggested tags
 Market analysis, charts, technical analysis, watchlist, financial markets
 
+## Developer support contact
+luthorxx2@gmail.com
+
 ## Store assets still required
 - 512 × 512 PNG app icon (Google Play listing asset).
 - At least two current phone screenshots captured from the release candidate.
 - Feature graphic (1024 × 500).
-- Developer support email and verified privacy-policy URL.
+- Verified public privacy-policy URL.
 - Final review of content rating, target audience, Data safety and financial-features declarations.
