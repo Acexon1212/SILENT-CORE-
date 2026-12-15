@@ -6,7 +6,7 @@ const HUB = 'https://biquote.io/hubs/tick';
 const MAX_HISTORY_BARS = 500;
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type TickPayload = { symbol?: unknown; bid?: unknown; ask?: unknown; mid?: unknown; spread?: unknown; timestamp?: unknown; source?: unknown; marketState?: unknown; stale?: unknown; quoteAgeSeconds?: unknown; description?: unknown };
-type CandlePayload = { symbol?: unknown; interval?: unknown; openTime?: unknown; open?: unknown; high?: unknown; low?: unknown; close?: unknown; isOpen?: unknown };
+type CandlePayload = { symbol?: unknown; interval?: unknown; openTime?: unknown; open?: unknown; high?: unknown; low?: unknown; close?: unknown; volume?: unknown; tickVolume?: unknown; isOpen?: unknown };
 type OhlcResponse = { symbol?: string; interval?: string; bars?: unknown };
 type SymbolPayload = { name?: unknown; description?: unknown; exchange?: unknown; type?: unknown };
 type QuoteListener = (quote: Quote) => void;
@@ -21,14 +21,14 @@ function toUtcSeconds(value: unknown): number | null {
   if (typeof value !== 'string') return null;
   const parsed = Date.parse(value); return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
 }
-function mapBar(raw: unknown): Bar | null {
+export type BiQuoteBar = Bar & { tickVolume?: number; volumeType: 'PROVIDER_REPORTED' | 'TICK_COUNT' | 'UNAVAILABLE'; isClosed?: boolean };\n\nexport function mapBiQuoteBar(raw: unknown): BiQuoteBar | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
   const time = toUtcSeconds(row.openTime ?? row.time ?? row.timestamp);
   const { open, high, low, close } = row;
   if (time === null || !isFiniteNumber(open) || !isFiniteNumber(high) || !isFiniteNumber(low) || !isFiniteNumber(close)) return null;
   if (high < Math.max(open, close) || low > Math.min(open, close) || high < low) return null;
-  return { time, open, high, low, close };
+  const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : undefined;\n  const tickVolume = isFiniteNumber(row.tickVolume) && row.tickVolume >= 0 ? row.tickVolume : undefined;\n  const volumeType = volume !== undefined ? 'PROVIDER_REPORTED'\n    : tickVolume !== undefined ? 'TICK_COUNT' : 'UNAVAILABLE';\n  const isClosed = typeof row.isOpen === 'boolean' ? !row.isOpen : undefined;\n  return { time, open, high, low, close, ...(volume !== undefined ? { volume } : {}),\n    ...(tickVolume !== undefined ? { tickVolume } : {}), volumeType,\n    ...(isClosed !== undefined ? { isClosed } : {}) };
 }
 export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
   const symbol = typeof raw?.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
@@ -82,7 +82,7 @@ class BiQuoteRealtime {
     });
     this.connection.on('ReceiveCandle', (payload: CandlePayload) => {
       if (typeof payload.symbol !== 'string' || typeof payload.interval !== 'string') return;
-      const bar = mapBar(payload); if (!bar) return;
+      const bar = mapBiQuoteBar(payload); if (!bar) return;
       for (const listener of this.barListeners.get(this.barKey(payload.symbol, payload.interval)) ?? []) listener.onBar(bar);
     });
     this.connection.onreconnecting((error) => { this.sentTicks.clear(); this.sentBars.clear(); this.setStatus('reconnecting', error?.message); });
@@ -164,7 +164,7 @@ export class BiQuoteFeed implements DataFeed {
     if (request.to !== undefined && Number.isFinite(request.to)) url.searchParams.set('to', new Date(request.to * 1000).toISOString());
     const data = await getJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
-    const bars = data.bars.map(mapBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
+    const bars = data.bars.map(mapBiQuoteBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
     const unique = new Map<number, Bar>(); for (const bar of bars) unique.set(bar.time, bar);
     return [...unique.values()].filter((bar) => (request.from === undefined || bar.time >= request.from) && (request.to === undefined || bar.time <= request.to));
   }
@@ -177,7 +177,7 @@ export class BiQuoteFeed implements DataFeed {
     const data = await getJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
     const closedRows = data.bars.filter((row) => !!row && typeof row === 'object' && (row as Record<string, unknown>).isOpen !== true);
-    const bars = closedRows.map(mapBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
+    const bars = closedRows.map(mapBiQuoteBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
     const unique = new Map<number, Bar>();
     for (const bar of bars) unique.set(bar.time, bar);
     return [...unique.values()].filter((bar) =>
