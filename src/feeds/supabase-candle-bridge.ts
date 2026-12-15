@@ -65,18 +65,20 @@ export class SupabaseCandleBridge {
 
     const senderReady = new Promise<boolean>((resolve) => {
       let settled=false;
+      const timer=setTimeout(()=>{if(!settled){settled=true;resolve(false);}},12_000);
       sender.subscribe((status) => {
         if(status==='SUBSCRIBED'){
           this.channelReady=true;
-          if(!settled){settled=true;resolve(true);} else this.onState(this.observerReady?'CONNECTED':'ARCHIVE_ONLY');
+          if(!settled){settled=true;clearTimeout(timer);resolve(true);} else this.onState(this.observerReady?'CONNECTED':'ARCHIVE_ONLY');
         } else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
           this.channelReady=false;
-          if(!settled){settled=true;resolve(false);} else this.onState('ARCHIVE_ONLY');
+          if(!settled){settled=true;clearTimeout(timer);resolve(false);} else this.onState('ARCHIVE_ONLY');
         }
       });
     });
     const observerReady = new Promise<boolean>((resolve) => {
       let settled=false;
+      const timer=setTimeout(()=>{if(!settled){settled=true;resolve(false);}},12_000);
       observer.on('broadcast',{event:'candles_archived'},(message) => {
         const payload = message?.payload as Partial<CandleBroadcastNotice> | undefined;
         if(!payload || typeof payload.symbol!=='string' || typeof payload.timeframe!=='string' ||
@@ -90,10 +92,10 @@ export class SupabaseCandleBridge {
       observer.subscribe((status) => {
         if(status==='SUBSCRIBED'){
           this.observerReady=true;
-          if(!settled){settled=true;resolve(true);} else this.onState(this.channelReady?'CONNECTED':'ARCHIVE_ONLY');
+          if(!settled){settled=true;clearTimeout(timer);resolve(true);} else this.onState(this.channelReady?'CONNECTED':'ARCHIVE_ONLY');
         } else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
           this.observerReady=false;
-          if(!settled){settled=true;resolve(false);} else this.onState('ARCHIVE_ONLY');
+          if(!settled){settled=true;clearTimeout(timer);resolve(false);} else this.onState('ARCHIVE_ONLY');
         }
       });
     });
