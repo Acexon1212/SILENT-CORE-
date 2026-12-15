@@ -80,3 +80,18 @@ The BiQuote adapter now preserves these fields separately when present in REST O
 The closed-history method now requires `isOpen === false`; missing `isOpen` is not silently treated as closed. The IndexedDB cache stores arbitrary bar properties, and a regression test verifies that volume/tick-volume/finality metadata survives caching.
 
 Automated mapping and cache tests are committed. They verify adapter behavior using controlled payloads, not a live BiQuote network response. Device-level provider verification remains pending. Do not enable volume confirmation for an instrument until the payload's field semantics and availability have been observed for that instrument.
+
+
+## Closed-candle archive normalization contract — 2026-12-15
+
+A review found that the shared `sanitizeBars` normalization step rebuilt OHLC bars from only time/open/high/low/close. That meant provider volume, tick count and explicit finality could be lost before reaching later consumers, even though the BiQuote mapper and IndexedDB cache retained them.
+
+The normalizer now preserves validated optional `volume`, `tickVolume`, `volumeType` and `isClosed` fields without manufacturing missing values. Regression tests cover zero provider volume, separate tick count, unknown finality and invalid metadata.
+
+Added `src/feeds/candle-archive.ts` as a pure normalization contract for the next bridge stage:
+- It emits an archive event only when `isClosed === true`, which originates from BiQuote's explicit `isOpen === false` flag.
+- It records open/close timestamps, observed-at time, provider/feed labels, OHLC, nullable provider volume and separate tick count.
+- It creates a deterministic idempotency key from provider, symbol, timeframe and candle open time.
+- It does not infer closed status from wall-clock time or turn tick count into traded volume.
+
+The mapper and normalization tests use controlled fixtures. This is not yet a live Supabase bridge or proof that BiQuote's payload semantics are correct on every instrument. Authenticated persistence, private Realtime delivery and device-level provider verification remain pending.
