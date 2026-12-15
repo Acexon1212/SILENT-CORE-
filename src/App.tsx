@@ -1019,13 +1019,13 @@ export default function App() {
             <div className="section-heading"><div><strong>PIVOT REACTION / TRADE PLAN</strong><span>{presetConfig.frames.at(-1)?.toUpperCase()} closed-candle execution</span></div><b>{pivotSignal?.state === 'SIGNAL' ? 'SIGNAL' : pivotSignal?.stage ?? 'WAIT'}</b></div>
             <p className="confluence-reason">{pivotSignal?.reason ?? 'Waiting for aligned context, valid pivot levels and execution candles.'}</p>
             {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
-            {pivotSignal?.plan && <div className="pivot-plan-grid">
-              <span>ENTRY <b>{formatMetric(pivotSignal.plan.entry)}</b></span>
-              <span>TP1 <b>{formatMetric(pivotSignal.plan.tp1)}</b></span>
-              <span>TP2 <b>{formatMetric(pivotSignal.plan.tp2)}</b></span>
-              <span>STOP LOSS <b>{formatMetric(pivotSignal.plan.sl)}</b></span>
-              <span>R:R TO TP1 <b>{formatMetric(pivotSignal.plan.riskReward1,2)}:1</b></span>
-            </div>}
+            <div className="pivot-plan-grid" aria-live="polite">
+              <span>ENTRY <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.entry) : '—'}</b></span>
+              <span>TP1 <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.tp1) : '—'}</b></span>
+              <span>TP2 <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.tp2) : '—'}</b></span>
+              <span>STOP LOSS <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.sl) : '—'}</b></span>
+              <span>R:R TO TP1 <b>{pivotSignal?.plan ? `${formatMetric(pivotSignal.plan.riskReward1,2)}:1` : 'WAIT / UNASSESSED'}</b></span>
+            </div>
             {pivotSignal?.volume && <p className="analysis-footnote">Volume: {pivotSignal.volume.reason} Momentum: {pivotSignal.momentum?.reason ?? 'Not assessed.'}</p>}
             <p className="analysis-footnote">Signal levels are analytical proposals from closed candles and confirmed pivot prices. They are not orders. Position sizing and the existing risk policy must be applied separately.</p>
           </div>
