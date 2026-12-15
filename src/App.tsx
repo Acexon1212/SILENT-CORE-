@@ -485,7 +485,7 @@ export default function App() {
           };
           const maxAge = (intervalSeconds[timeframe] ?? 0) * 3;
           const latestAge = snapshot.lastTime ? Date.now() / 1000 - snapshot.lastTime : Number.POSITIVE_INFINITY;
-          const allProviderClosed = bars.length > 0 && bars.every((bar) => (bar as Bar & { isClosed?: boolean }).isClosed === true);
+          const allProviderClosed = bars.length > 0 && bars.every((bar) => (bar as { isClosed?: boolean }).isClosed === true);
           const qualityReady = quality?.quality === 'GOOD' && quality.gaps === 0 &&
             quality.rejected === 0 && quality.duplicates === 0;
           const fresh = maxAge > 0 && latestAge >= -60 && latestAge <= maxAge;
