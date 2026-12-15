@@ -5,6 +5,7 @@ export interface PivotLevelSet {
   sourceLow: number;
   sourceClose: number;
   P: number; R1:number; R2:number; R3:number; S1:number; S2:number; S3:number;
+  sourceCandleCount:number;
   confirmed: true;
 }
 export interface PivotMapLevel { period:'DAILY'|'WEEKLY'; name:'P'|'R1'|'R2'|'R3'|'S1'|'S2'|'S3'; price:number }
@@ -21,5 +22,5 @@ export interface PivotMapResult {
 export function buildPivotMap(
   dailyBars:Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
   asOf:number,
-  options?:{currentPrice?:number;overlapTolerancePct?:number}
+  options?:{currentPrice?:number;overlapTolerancePct?:number;minimumWeeklyCandles?:number}
 ):PivotMapResult;
