@@ -18,7 +18,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "@microsoft/signalr": "^11.0.0",
-    "pinets": "0.13.1"
+    "pinets": "0.13.1",
+    "@supabase/supabase-js": "2.120.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
