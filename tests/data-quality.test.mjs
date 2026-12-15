@@ -32,3 +32,32 @@ test('does not count FX weekend closure as missing market candles',()=>{
   const result = sanitizeBars([bar(friday),bar(monday)],'1h',Date.parse('2026-12-14T00:05:00Z'),{symbol:'EURUSD'});
   assert.equal(result.report.gaps,3);
 });
+
+test('preserves provider volume, tick count and explicit candle finality',()=>{
+  const source = {
+    ...bar(60),
+    volume: 0,
+    tickVolume: 412,
+    volumeType: 'PROVIDER_REPORTED',
+    isClosed: true,
+  };
+  const result = sanitizeBars([source], '1m', 120000);
+  assert.equal(result.bars[0].volume, 0);
+  assert.equal(result.bars[0].tickVolume, 412);
+  assert.equal(result.bars[0].volumeType, 'PROVIDER_REPORTED');
+  assert.equal(result.bars[0].isClosed, true);
+});
+
+test('does not invent finality or accept invalid optional volume metadata',()=>{
+  const source = {
+    ...bar(60),
+    volume: -1,
+    tickVolume: Number.NaN,
+    volumeType: 'FAKE',
+  };
+  const result = sanitizeBars([source], '1m', 120000);
+  assert.equal(result.bars[0].volume, undefined);
+  assert.equal(result.bars[0].tickVolume, undefined);
+  assert.equal(result.bars[0].volumeType, undefined);
+  assert.equal(result.bars[0].isClosed, undefined);
+});
