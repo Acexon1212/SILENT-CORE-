@@ -21,7 +21,9 @@ function toUtcSeconds(value: unknown): number | null {
   if (typeof value !== 'string') return null;
   const parsed = Date.parse(value); return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
 }
-export type BiQuoteBar = Bar & { tickVolume?: number; volumeType: 'PROVIDER_REPORTED' | 'TICK_COUNT' | 'UNAVAILABLE'; isClosed?: boolean };\n\nexport function mapBiQuoteBar(raw: unknown): BiQuoteBar | null {
+export type BiQuoteBar = Bar & { tickVolume?: number; volumeType: 'PROVIDER_REPORTED' | 'TICK_COUNT' | 'UNAVAILABLE'; isClosed?: boolean };
+
+export function mapBiQuoteBar(raw: unknown): BiQuoteBar | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
   const time = toUtcSeconds(row.openTime ?? row.time ?? row.timestamp);
