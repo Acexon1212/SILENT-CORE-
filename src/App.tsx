@@ -803,7 +803,7 @@ export default function App() {
   }
 
   liveReportRef.current = confluence && pivotMap?.ready && pivotSignal ? {
-    reportKey:`${symbol}|${timeframePreset}|${presetConfig.frames.join('-')}|${Math.floor(Date.now()/10)}`,
+    reportKey:`${symbol}|${timeframePreset}|${presetConfig.frames.join('-')}|${Math.floor(Date.now()/60_000)}`,
     provider:providerLabel(symbol),symbol,preset:timeframePreset,
     contextTimeframes:presetConfig.context,executionTimeframe:presetConfig.frames.at(-1) as '1m'|'5m'|'15m'|'30m'|'1h'|'4h'|'1d',
     asOf:Date.now()/1000,state:pivotSignal.state,direction:pivotSignal.direction,stage:pivotSignal.stage,reason:pivotSignal.reason,
