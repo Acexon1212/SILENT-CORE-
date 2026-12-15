@@ -45,7 +45,7 @@ function classicLevels(source, period, asOf) {
     period, sourcePeriod: prior.key, sourceHigh: prior.high, sourceLow: prior.low, sourceClose: prior.close,
     P: p, R1: 2 * p - prior.low, S1: 2 * p - prior.high,
     R2: p + range, S2: p - range, R3: prior.high + 2 * (p - prior.low),
-    S3: prior.low - 2 * (prior.high - p), confirmed: true,
+    S3: prior.low - 2 * (prior.high - p), sourceCandleCount: prior.count, confirmed: true,
   };
 }
 
@@ -60,7 +60,9 @@ export function buildPivotMap(dailyBars, asOf, options = {}) {
   if (!bars.length) return { ready: false, reason: 'No valid provider-confirmed closed daily candles.', daily: null, weekly: null, zones: [] };
   const daily = classicLevels(aggregatePeriods(bars, 'day'), 'day', asOf);
   const weekly = classicLevels(aggregatePeriods(bars, 'week'), 'week', asOf);
+  const minimumWeeklyCandles = Number.isInteger(options.minimumWeeklyCandles) ? options.minimumWeeklyCandles : 5;
   if (!daily || !weekly) return { ready: false, reason: 'Prior completed daily and weekly source periods are both required.', daily, weekly, zones: [] };
+  if (weekly.sourceCandleCount < minimumWeeklyCandles) return { ready: false, reason: `Prior weekly pivot period has only ${weekly.sourceCandleCount}/${minimumWeeklyCandles} daily candles; its high, low and close may be incomplete.`, daily, weekly, zones: [] };
   const currentPrice = options.currentPrice;
   const levels = [
     ...Object.entries(daily).filter(([key, value]) => ['P','R1','R2','R3','S1','S2','S3'].includes(key) && finite(value)).map(([name, price]) => ({ period: 'DAILY', name, price })),
