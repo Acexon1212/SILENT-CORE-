@@ -93,7 +93,7 @@ export function analyzePivotReaction(input) {
   }
   // Breakout + retest: breakout must precede the retest; the retest is the latest closed candle.
   if (!setup && bars.length>=4) {
-    for(let i=bars.length-3;i>=Math.max(1,bars.length-9);i--){
+    for(let i=bars.length-2;i>=Math.max(1,bars.length-9);i--){
       const breakout=bars[i], previous=bars[i-1];
       const edge=direction==='bullish'?zone.high:zone.low;
       const broke=direction==='bullish'
