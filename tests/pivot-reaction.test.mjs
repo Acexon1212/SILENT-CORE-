@@ -31,3 +31,23 @@ test('no pivot arrival reports waiting for arrival',()=>{
  const r=analyzePivotReaction({bars:b,levels,asOf:now,contextDirection:'bullish'});
  assert.equal(r.stage,'WAITING_FOR_ARRIVAL');
 });
+
+test('closed rejection at a pivot support can produce a complete long plan',()=>{
+ const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
+ closes[29]=100.5; opens[29]=100.4; lows[29]=99.75; highs[29]=100.6;
+ const b=barsFor(closes,lows,highs,opens);
+ const r=analyzePivotReaction({bars:b,levels:[{price:99.8},{price:102.5},{price:104},{price:106}],asOf:now,contextDirection:'bullish',intervalSeconds:300});
+ assert.equal(r.state,'SIGNAL');
+ assert.equal(r.setup.type,'PIVOT_BOUNCE');
+ assert.ok(r.plan.entry>r.plan.sl);
+ assert.ok(r.plan.tp1>r.plan.entry);
+ assert.ok(r.plan.tp2>r.plan.tp1);
+});
+test('volume is explicitly excluded when provider volume semantics are unverified',()=>{
+ const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
+ closes[29]=100.5; opens[29]=100.4; lows[29]=99.75; highs[29]=100.6;
+ const r=analyzePivotReaction({bars:barsFor(closes,lows,highs,opens),levels:[{price:99.8},{price:102.5},{price:104}],asOf:now,contextDirection:'bullish',volumeReliable:false});
+ assert.equal(r.state,'SIGNAL');
+ assert.equal(r.volume.available,false);
+ assert.match(r.volume.reason,/not independently verified/);
+});
