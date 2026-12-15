@@ -520,7 +520,7 @@ export default function App() {
     void refreshConfluence();
     const timer = window.setInterval(() => { void refreshConfluence(); }, 15_000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [symbol]);
+  }, [symbol, presetConfig]);
 
   useEffect(() => {
     if (!symbol || !feed.current) return;
@@ -541,7 +541,7 @@ export default function App() {
         });
         if (!alive) return;
         setPivotMap(result);
-        if (!result.ready) setPivotMapError(result.reason);
+        if (!result.ready) setPivotMapError(result.reason ?? 'Daily / weekly pivot periods are not yet available.');
       } catch (error) {
         if (!alive) return;
         setPivotMap(null);
@@ -876,7 +876,7 @@ export default function App() {
           <div className="section-heading"><div><strong>DAILY + WEEKLY PIVOT MAP</strong><span>Higher-period battlegrounds · lower-timeframe reaction required</span></div><b>{pivotMap?.ready ? 'MAP READY' : 'WAIT / DATA'}</b></div>
           {pivotMapError && <p className="analysis-warning">{pivotMapError}</p>}
           {pivotMap?.ready && <>
-            <p className="confluence-reason">Bias reference: {pivotMap.bias.replaceAll('_',' ')} · current reference uses the last closed daily candle. {pivotMap.convention}</p>
+            <p className="confluence-reason">Bias reference: {(pivotMap.bias ?? 'UNASSESSED').replaceAll('_',' ')} · current reference uses the last closed daily candle. {pivotMap.convention}</p>
             <div className="pivot-level-grid">
               <div><strong>DAILY · {pivotMap.daily?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.daily?.[key])}</b></span>)}</div>
               <div><strong>WEEKLY · {pivotMap.weekly?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.weekly?.[key])}</b></span>)}</div>
