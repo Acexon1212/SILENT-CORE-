@@ -51,3 +51,13 @@ test('volume is explicitly excluded when provider volume semantics are unverifie
  assert.equal(r.volume.available,false);
  assert.match(r.volume.reason,/not independently verified/);
 });
+
+test('decisive closed breakout followed by a holding retest can qualify',()=>{
+ const closes=Array(30).fill(100.8),opens=Array(30).fill(100.7),lows=Array(30).fill(100.6),highs=Array(30).fill(101.0);
+ opens[28]=100.8;closes[28]=101.5;lows[28]=100.75;highs[28]=101.6;
+ opens[29]=101.1;closes[29]=101.3;lows[29]=101.0;highs[29]=101.4;
+ const r=analyzePivotReaction({bars:barsFor(closes,lows,highs,opens),levels:[{price:99},{price:100},{price:101},{price:103},{price:105}],asOf:now,contextDirection:'bullish',intervalSeconds:300});
+ assert.equal(r.state,'SIGNAL');
+ assert.equal(r.setup.type,'BREAKOUT_RETEST');
+ assert.ok(r.plan.tp1>r.plan.entry);
+});
