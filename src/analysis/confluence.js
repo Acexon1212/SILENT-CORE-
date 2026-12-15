@@ -55,42 +55,44 @@ function scoreTimeframe(snapshot, timeframe) {
 
 export function buildMultiTimeframeConfluence(snapshots, options = {}) {
   const timeframes = options.timeframes ?? ['4h', '1h', '15m', '5m'];
-  const weights = options.weights ?? { '4h': 3, '1h': 3, '15m': 2, '5m': 1 };
+  const contextTimeframes = options.contextTimeframes ?? ['4h', '1h'];
+  const confirmationTimeframes = options.confirmationTimeframes ?? ['15m', '5m'];
+  const weights = options.weights ?? {};
   const rows = timeframes.map((timeframe) => {
     const result = scoreTimeframe(snapshots?.[timeframe], timeframe);
-    return { timeframe, weight: weights[timeframe] ?? 1, ...result };
+    return { timeframe, role: contextTimeframes.includes(timeframe) ? 'CONTEXT' : 'SETUP / EXECUTION', weight: weights[timeframe] ?? 1, ...result };
   });
   const readyRows = rows.filter((row) => row.ready);
-  const totalWeight = readyRows.reduce((sum, row) => sum + row.weight, 0);
+  const totalWeight = rows.reduce((sum, row) => sum + row.weight, 0);
   const weighted = (direction) => readyRows.reduce((sum, row) => sum + (row.direction === direction ? row.score / row.maxScore * row.weight : 0), 0);
   const bullish = weighted('bullish'); const bearish = weighted('bearish');
-  const possible = totalWeight;
-  const bullishPercent = possible ? Math.round(bullish / possible * 100) : 0;
-  const bearishPercent = possible ? Math.round(bearish / possible * 100) : 0;
+  const bullishPercent = totalWeight ? Math.round(bullish / totalWeight * 100) : 0;
+  const bearishPercent = totalWeight ? Math.round(bearish / totalWeight * 100) : 0;
   const dominant = bullish > bearish ? 'bullish' : bearish > bullish ? 'bearish' : 'neutral';
-  const higher = rows.filter((row) => row.timeframe === '4h' || row.timeframe === '1h');
-  const lower = rows.filter((row) => row.timeframe === '15m' || row.timeframe === '5m');
-  const higherDirections = higher.filter((row) => row.ready && row.direction !== 'neutral').map((row) => row.direction);
-  const lowerDirections = lower.filter((row) => row.ready && row.direction !== 'neutral').map((row) => row.direction);
-  const higherAligned = higherDirections.length >= 2 && higherDirections.every((x) => x === dominant);
-  const lowerAligned = lowerDirections.length === 2 && lowerDirections.every((x) => x === dominant);
+  const contextRows = rows.filter((row) => contextTimeframes.includes(row.timeframe));
+  const confirmationRows = rows.filter((row) => confirmationTimeframes.includes(row.timeframe));
+  const allRequiredReady = rows.length === timeframes.length && readyRows.length === timeframes.length &&
+    contextRows.length === contextTimeframes.length && confirmationRows.length === confirmationTimeframes.length;
+  const contextDirections = contextRows.map((row) => row.direction);
+  const confirmationDirections = confirmationRows.map((row) => row.direction);
+  const contextAligned = contextDirections.length > 0 && contextDirections.every((direction) => direction === dominant && direction !== 'neutral');
+  const confirmationAligned = confirmationDirections.length > 0 && confirmationDirections.every((direction) => direction === dominant && direction !== 'neutral');
   const conflict = readyRows.some((row) => row.conflicts.length) ||
-    (higherDirections.length > 0 && higherDirections.some((x) => x !== dominant)) ||
-    (lowerDirections.length > 0 && lowerDirections.some((x) => x !== dominant));
+    [...contextDirections, ...confirmationDirections].some((direction) => direction !== 'neutral' && direction !== dominant);
   let state = 'WAIT';
   let reason = 'Not enough aligned timeframe evidence.';
-  if (readyRows.length < timeframes.length) reason = 'Waiting for complete, verified history on all four timeframes.';
+  if (!allRequiredReady) reason = 'Waiting for complete, verified history on every timeframe selected by this preset.';
   else if (dominant === 'neutral') reason = 'Directional evidence is balanced or absent.';
   else if (conflict) reason = 'Conflicting evidence detected; no qualified setup.';
-  else if (!higherAligned) reason = 'Higher timeframes are not aligned; lower-timeframe signals are not promoted.';
-  else if (!lowerAligned) reason = 'Higher-timeframe bias exists, but 15M/5M confirmation is missing.';
+  else if (!contextAligned) reason = 'The selected context timeframe has not established a directional bias.';
+  else if (!confirmationAligned) reason = 'Context bias exists, but the selected setup / execution timeframe confirmation is missing.';
   else if (Math.max(bullishPercent, bearishPercent) >= 65) {
     state = 'ALIGNED';
-    reason = '4H/1H bias and 15M/5M confirmation agree. Human review is still required.';
+    reason = 'Selected context and setup / execution timeframes agree. Human review is still required.';
   } else reason = 'Alignment exists, but confluence strength is below the qualification threshold.';
   return {
-    state, direction: state === 'ALIGNED' ? dominant : 'neutral', reason,
-    bullishPercent, bearishPercent, readyTimeframes: readyRows.length,
+    state, direction: state === 'ALIGNED' ? dominant : 'neutral',
+    reason, bullishPercent, bearishPercent, readyTimeframes: readyRows.length,
     totalTimeframes: timeframes.length, rows,
     disclaimer: 'Evidence score, not a probability of profit. This engine does not identify actual institutional orders or place trades.',
   };
