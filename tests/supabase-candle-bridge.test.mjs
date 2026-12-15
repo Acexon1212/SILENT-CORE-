@@ -16,9 +16,9 @@ const event = toClosedCandleEvent({
 }, 'EURUSD', '5m', 'BiQuote', new Date('2026-12-15T19:00:00Z'));
 
 function fakeClient(subscribeStatus = 'SUBSCRIBED') {
-  const calls = { topic: null, config: null, rows: null, options: null, broadcast: null, removed: false };
+  const calls = { topic: null, config: null, rows: null, options: null, broadcast: null, removed: false, emitStatus: null };
   const channel = {
-    subscribe(callback) { callback(subscribeStatus); return this; },
+    subscribe(callback) { calls.emitStatus = callback; callback(subscribeStatus); return this; },
     async send(payload) { calls.broadcast = payload; return 'ok'; },
   };
   const client = {
@@ -73,4 +73,26 @@ test('removes the private channel and clears the authenticated owner on disconne
   await bridge.connect();
   await bridge.disconnect();
   assert.equal(calls.removed, true);
+});
+
+
+test('updates archive state after disconnect and successful automatic reconnection', async () => {
+  assert.ok(event);
+  const { client, calls } = fakeClient();
+  const states = [];
+  const bridge = new SupabaseCandleBridge(client, (state) => states.push(state));
+
+  assert.equal(await bridge.connect(), 'CONNECTED');
+  calls.emitStatus('CHANNEL_ERROR');
+  assert.equal(states.at(-1), 'ARCHIVE_ONLY');
+
+  calls.broadcast = null;
+  await bridge.publish([event]);
+  assert.equal(calls.rows.length, 1);
+  assert.equal(calls.broadcast, null);
+
+  calls.emitStatus('SUBSCRIBED');
+  assert.equal(states.at(-1), 'CONNECTED');
+  await bridge.publish([event]);
+  assert.equal(calls.broadcast.event, 'candles_archived');
 });
