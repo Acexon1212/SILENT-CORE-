@@ -10,10 +10,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out release candidate
         uses: actions/checkout@v4
         with:
-          ref: android-capacitor-setup
+          ref: feature/multi-user-auth
 
       - name: Verify signing secrets
         env:
@@ -42,6 +42,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Typecheck and test
+        run: |
+          npm run typecheck
+          npm run test
 
       - name: Build web assets
         run: npm run build -- --mode android
@@ -85,9 +90,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          ./gradlew assembleRelease bundleRelease
-          rm -f release-keystore.jks
+        run: ./gradlew assembleRelease bundleRelease
 
       - name: Upload signed release files
         uses: actions/upload-artifact@v4
@@ -98,3 +101,8 @@ jobs:
             android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 90
+
+      - name: Remove signing material
+        if: always()
+        working-directory: android
+        run: rm -f release-keystore.jks
