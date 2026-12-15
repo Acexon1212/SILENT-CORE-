@@ -28,7 +28,14 @@ export type BiQuoteBar = Bar & { tickVolume?: number; volumeType: 'PROVIDER_REPO
   const { open, high, low, close } = row;
   if (time === null || !isFiniteNumber(open) || !isFiniteNumber(high) || !isFiniteNumber(low) || !isFiniteNumber(close)) return null;
   if (high < Math.max(open, close) || low > Math.min(open, close) || high < low) return null;
-  const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : undefined;\n  const tickVolume = isFiniteNumber(row.tickVolume) && row.tickVolume >= 0 ? row.tickVolume : undefined;\n  const volumeType = volume !== undefined ? 'PROVIDER_REPORTED'\n    : tickVolume !== undefined ? 'TICK_COUNT' : 'UNAVAILABLE';\n  const isClosed = typeof row.isOpen === 'boolean' ? !row.isOpen : undefined;\n  return { time, open, high, low, close, ...(volume !== undefined ? { volume } : {}),\n    ...(tickVolume !== undefined ? { tickVolume } : {}), volumeType,\n    ...(isClosed !== undefined ? { isClosed } : {}) };
+  const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : undefined;
+  const tickVolume = isFiniteNumber(row.tickVolume) && row.tickVolume >= 0 ? row.tickVolume : undefined;
+  const volumeType = volume !== undefined ? 'PROVIDER_REPORTED'
+    : tickVolume !== undefined ? 'TICK_COUNT' : 'UNAVAILABLE';
+  const isClosed = typeof row.isOpen === 'boolean' ? !row.isOpen : undefined;
+  return { time, open, high, low, close, ...(volume !== undefined ? { volume } : {}),
+    ...(tickVolume !== undefined ? { tickVolume } : {}), volumeType,
+    ...(isClosed !== undefined ? { isClosed } : {}) };
 }
 export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
   const symbol = typeof raw?.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
