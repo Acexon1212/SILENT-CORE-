@@ -387,7 +387,7 @@ export default function App() {
           }),
           cell.widget.on('data', (event) => {
             if (desk.active().id !== cell.id) return;
-            if (event.error) { setFeedState('ERROR'); setMessage(`Chart history error: ${event.error}`); }
+            if (event.error) { setMessage(`Chart history error: ${event.error}`); }
             else if (event.bars > 0) setMessage(`${event.bars} historical bars loaded from the selected provider.`);
           }),
         ];
