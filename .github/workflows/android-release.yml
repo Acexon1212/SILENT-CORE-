@@ -55,6 +55,9 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/' android/variables.gradle
+          sed -i 's/targetSdkVersion = .*/targetSdkVersion = 36/' android/variables.gradle
+          grep -E 'compileSdkVersion|targetSdkVersion' android/variables.gradle
 
       - name: Configure release signing
         env:
