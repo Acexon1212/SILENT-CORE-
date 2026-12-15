@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js';
 import { AccountPanel } from './components/AccountPanel';
 import { supabaseClient } from './feeds/supabase-client';
 import { SupabaseCandleBridge, type CandleArchiveState } from './feeds/supabase-candle-bridge';
+import { loadLatestLiveAnalysisReports, saveLiveAnalysisReport, type LiveAnalysisReportInput } from './feeds/market-analysis-reports';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import './indicators/register-smc';
@@ -64,6 +65,7 @@ export default function App() {
   const grid = useRef<ReturnType<typeof createChartGrid> | null>(null);
   const feed = useRef<MultiProviderFeed | null>(null);
   const archiveBridge = useRef<SupabaseCandleBridge | null>(null);
+  const liveReportRef = useRef<LiveAnalysisReportInput | null>(null);
   const pineWorker = useRef<Worker | null>(null);
   const pineTimeout = useRef<number | null>(null);
   const pineSeries = useRef<PineLineSeries[]>([]);
@@ -81,6 +83,10 @@ export default function App() {
   const [archiveUser, setArchiveUser] = useState<User | null>(null);
   const [archiveState, setArchiveState] = useState<CandleArchiveState>('DISCONNECTED');
   const [archiveMessage, setArchiveMessage] = useState('Sign in to enable private candle archiving.');
+  const [liveReports, setLiveReports] = useState<Array<{id:string;symbol:string;preset:string;execution_timeframe:string;state:string;direction:string;stage:string;reason:string;as_of:string;report:unknown;created_at:string}>>([]);
+  const [liveReportsLoading, setLiveReportsLoading] = useState(false);
+  const [liveReportsError, setLiveReportsError] = useState<string|null>(null);
+  const [liveReportsUpdatedAt, setLiveReportsUpdatedAt] = useState<number|null>(null);
   const handleArchiveUserChange = useCallback((user: User | null) => setArchiveUser(user), []);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
@@ -788,6 +794,44 @@ export default function App() {
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
   }
 
+  liveReportRef.current = confluence && pivotMap?.ready && pivotSignal ? {
+    reportKey:`${symbol}|${timeframePreset}|${presetConfig.frames.join('-')}|${Math.floor(Date.now()/10)}`,
+    provider:providerLabel(symbol),symbol,preset:timeframePreset,
+    contextTimeframes:presetConfig.context,executionTimeframe:presetConfig.frames.at(-1) as '1m'|'5m'|'15m'|'30m'|'1h'|'4h'|'1d',
+    asOf:Date.now()/1000,state:pivotSignal.state,direction:pivotSignal.direction,stage:pivotSignal.stage,reason:pivotSignal.reason,
+    report:{
+      confluence:{state:confluence.state,direction:confluence.direction,reason:confluence.reason,rows:confluence.rows},
+      pivotMap:{daily:pivotMap.daily,weekly:pivotMap.weekly,zones:pivotMap.zones,convention:pivotMap.convention},
+      execution:{setup:pivotSignal.setup??null,plan:pivotSignal.plan??null,momentum:pivotSignal.momentum??null,volume:pivotSignal.volume??null},
+      lastClosedExecutionCandle:pivotSignal.plan?.asOf??null,
+    },
+  } : null;
+
+  useEffect(() => {
+    if(!archiveUser) { setLiveReports([]); return; }
+    let active=true;
+    const load=async()=>{
+      setLiveReportsLoading(true);setLiveReportsError(null);
+      try {
+        const rows=await loadLatestLiveAnalysisReports(supabaseClient,50);
+        if(!active)return;
+        setLiveReports(rows as typeof liveReports);
+        setLiveReportsUpdatedAt(Date.now());
+      } catch(error) {
+        if(active)setLiveReportsError(error instanceof Error?error.message:'Could not load private live reports.');
+      } finally {if(active)setLiveReportsLoading(false);}
+    };
+    const save=async()=>{
+      const draft=liveReportRef.current;
+      if(!draft)return;
+      try {await saveLiveAnalysisReport(supabaseClient,draft);await load();}
+      catch(error){if(active)setLiveReportsError(error instanceof Error?error.message:'Could not save the live analysis report.');}
+    };
+    void load();
+    const timer=window.setInterval(()=>{void save();},60_000);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[archiveUser?.id]);
+
   const liveQuoteHealth = quote ? quoteFreshness(quote, clockNow) : null;
   const visibleFeedState: FeedState = liveQuoteHealth?.state === 'CLOSED'
     ? 'CLOSED'
@@ -1058,6 +1102,21 @@ export default function App() {
         {activeWorkspace === 'research' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">MODEL DEVELOPMENT · VALIDATION</span><h1>Research Lab</h1></div><span className="muted">LOCAL RESEARCH · READ ONLY</span></div>
       <p className="workspace-copy">Run a cost-aware EMA crossover experiment on the active chart's real provider candles. No orders are placed. The final 20% of the loaded history is held out as the test segment.</p>
+      <section className="notice-panel live-report-archive">
+        <div className="readout-heading"><div><span className="eyebrow">CHECKPOINT 16 · LIVE REPORTS</span><h2>Authenticated market-analysis reports</h2></div>
+          <div className="workspace-actions"><button disabled={!archiveUser||liveReportsLoading} onClick={async()=>{setLiveReportsLoading(true);try{const rows=await loadLatestLiveAnalysisReports(supabaseClient,50);setLiveReports(rows as typeof liveReports);setLiveReportsUpdatedAt(Date.now());setLiveReportsError(null);}catch(error){setLiveReportsError(error instanceof Error?error.message:'Report refresh failed.');}finally{setLiveReportsLoading(false);}}}>{liveReportsLoading?'REFRESHING…':'REFRESH REPORTS'}</button></div>
+        </div>
+        {!archiveUser && <p>Sign in to view and store reports under your private account. No sample reports are displayed.</p>}
+        {liveReportsError && <p className="analysis-warning">{liveReportsError}</p>}
+        {archiveUser && <p className="analysis-footnote">{liveReports.length} saved reports · Last refresh: {liveReportsUpdatedAt?new Date(liveReportsUpdatedAt).toLocaleTimeString():'not yet loaded'}. Reports are written from the live provider-candle pipeline; WAIT records are retained as well as qualified signals.</p>}
+        {archiveUser && liveReports.length===0 && !liveReportsLoading && <p>No live reports have been saved yet. A report is stored after the live analysis pipeline has valid multi-timeframe history and a completed daily/weekly pivot map.</p>}
+        {liveReports.length>0 && <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>TIME</th><th>MARKET</th><th>PRESET</th><th>EXECUTION</th><th>STATE</th><th>DIRECTION</th><th>STAGE / REASON</th></tr></thead><tbody>
+          {liveReports.map((report)=><tr key={report.id}><td>{new Date(report.as_of).toLocaleString()}</td><td><strong>{report.symbol}</strong></td><td>{report.preset.toUpperCase()}</td><td>{report.execution_timeframe.toUpperCase()}</td><td className={report.state==='SIGNAL'?'scanner-qualified':'scanner-wait'}>{report.state}</td><td>{report.direction.toUpperCase()}</td><td><strong>{report.stage}</strong><small>{report.reason}</small></td></tr>)}
+        </tbody></table></div>}
+        {liveReports.map((report)=><details key={report.id} className="live-report-detail"><summary>{report.symbol} · {report.preset.toUpperCase()} · {new Date(report.as_of).toLocaleString()} · FULL EVIDENCE</summary><pre>{JSON.stringify(report.report,null,2)}</pre></details>)}
+        <p className="analysis-footnote">Private reports are owner-scoped by Supabase RLS. They do not contain fabricated candles, strategy backtest results, or broker orders. The historical EMA experiment below remains a separate research workflow.</p>
+      </section>
+
       <div className="research-controls">
         <label>FAST EMA<input type="number" min={2} max={199} value={researchConfig.fastLength} onChange={(event) => setResearchConfig((current) => ({...current,fastLength:Number(event.target.value)}))} /></label>
         <label>SLOW EMA<input type="number" min={3} max={200} value={researchConfig.slowLength} onChange={(event) => setResearchConfig((current) => ({...current,slowLength:Number(event.target.value)}))} /></label>
