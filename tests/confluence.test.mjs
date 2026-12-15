@@ -70,3 +70,27 @@ test('slower intraday accepts 4H context and 30M setup without requiring 1H or 1
   assert.equal(result.state,'ALIGNED');
   assert.deepEqual(result.rows.map(row=>row.timeframe),['4h','30m']);
 });
+
+test('classic preset blocks stale 1H context history',()=>{
+  const stale={...snapshot(),ready:false,reason:'1H history stale'};
+  const result=buildMultiTimeframeConfluence({'1h':stale,'15m':snapshot(),'5m':snapshot()},{timeframes:['1h','15m','5m'],contextTimeframes:['1h'],confirmationTimeframes:['15m','5m']});
+  assert.equal(result.state,'WAIT');
+  assert.match(result.rows[0].reason,/stale/i);
+});
+test('fast preset blocks stale 1M execution history',()=>{
+  const stale={...snapshot(),ready:false,reason:'1M provider feed stale'};
+  const result=buildMultiTimeframeConfluence({'15m':snapshot(),'1m':stale},{timeframes:['15m','1m'],contextTimeframes:['15m'],confirmationTimeframes:['1m']});
+  assert.equal(result.state,'WAIT');
+  assert.match(result.rows[1].reason,/stale/i);
+});
+test('slower intraday blocks missing 30M setup candles',()=>{
+  const result=buildMultiTimeframeConfluence({'1d':snapshot()},{timeframes:['1d','30m'],contextTimeframes:['1d'],confirmationTimeframes:['30m']});
+  assert.equal(result.state,'WAIT');
+  assert.equal(result.readyTimeframes,1);
+});
+test('slower intraday blocks stale 4H context even when 15M is fresh',()=>{
+  const stale={...snapshot(),ready:false,reason:'4H candles stale'};
+  const result=buildMultiTimeframeConfluence({'4h':stale,'15m':snapshot()},{timeframes:['4h','15m'],contextTimeframes:['4h'],confirmationTimeframes:['15m']});
+  assert.equal(result.state,'WAIT');
+  assert.match(result.rows[0].reason,/stale/i);
+});
