@@ -476,11 +476,13 @@ export default function App() {
     const currentFeed = feed.current;
     const frames = presetConfig.frames;
     const refreshConfluence = async () => {
-      try {
-        const entries = await Promise.all(frames.map(async (timeframe) => {
+      const entries = await Promise.all(frames.map(async (timeframe) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        try {
           const bars = await currentFeed.getClosedBars({
             symbol, exchange: providerForSymbol(symbol), interval: timeframe as CandleInterval,
-            countBack: 250, noCache: true,
+            countBack: 250, noCache: true, signal: controller.signal,
           });
           const snapshot = buildAnalysisSnapshot(bars);
           const quality = currentFeed.getDataQuality(symbol, timeframe);
@@ -496,31 +498,43 @@ export default function App() {
           const fresh = maxAge > 0 && latestAge >= -60 && latestAge <= maxAge;
           if (!qualityReady || !allProviderClosed || bars.length < 52 || !fresh || !snapshot.ready) {
             const reasons = [
-              !qualityReady ? `candle quality ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'})` : '',
+              !qualityReady ? `candle quality ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'}, rejected ${quality?.rejected ?? 'unknown'}, duplicates ${quality?.duplicates ?? 'unknown'})` : '',
               !allProviderClosed ? 'provider close confirmation missing' : '',
               bars.length < 52 ? `only ${bars.length}/52 minimum candles` : '',
-              !fresh ? 'latest closed candle is stale or has a future timestamp' : '',
+              !fresh ? `latest closed candle is stale or future-dated (age ${Number.isFinite(latestAge) ? Math.round(latestAge) + 's' : 'unknown'})` : '',
             ].filter(Boolean);
             return [timeframe, { ready: false, reason: reasons.join('; ') || snapshot.reason }] as const;
           }
           return [timeframe, snapshot] as const;
-        }));
-        if (!alive) return;
-        setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries), {
-          timeframes: frames, contextTimeframes: presetConfig.context,
-          confirmationTimeframes: presetConfig.confirmation,
-          weights: Object.fromEntries(frames.map((frame,index)=>[frame,index===0?3:2])),
-        }));
-        setConfluenceError(null);
-      } catch (error) {
+        } catch (error) {
+          const reason = controller.signal.aborted ? 'provider history request timed out after 15 seconds'
+            : error instanceof Error ? error.message : 'provider history unavailable';
+          return [timeframe, { ready: false, reason }] as const;
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      }));
+      if (!alive) return;
+      setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries), {
+        timeframes: frames, contextTimeframes: presetConfig.context,
+        confirmationTimeframes: presetConfig.confirmation,
+        weights: Object.fromEntries(frames.map((frame,index)=>[frame,index===0?3:2])),
+      }));
+      setConfluenceError(null);
+    };
+    setConfluence(null);
+    void refreshConfluence().catch((error) => {
+      if (!alive) return;
+      setConfluence(null);
+      setConfluenceError(error instanceof Error ? error.message : 'Multi-timeframe history unavailable.');
+    });
+    const timer = window.setInterval(() => {
+      void refreshConfluence().catch((error) => {
         if (!alive) return;
         setConfluence(null);
         setConfluenceError(error instanceof Error ? error.message : 'Multi-timeframe history unavailable.');
-      }
-    };
-    setConfluence(null);
-    void refreshConfluence();
-    const timer = window.setInterval(() => { void refreshConfluence(); }, 15_000);
+      });
+    }, 15_000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [symbol, presetConfig]);
 
