@@ -113,6 +113,14 @@ export class MultiProviderFeed implements DataFeed {
     const result = sanitizeBars([...combined.values()], request.interval, Date.now(), { symbol: request.symbol });
     this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
     this.onQuality?.(request.symbol, request.interval, result.report);
+    // Archive provider history as it is loaded by the chart and multi-market
+    // scanner, not only when the user manually opens the Research Lab. The
+    // archive converter accepts only explicit provider-confirmed closed bars.
+    // Repeated scanner passes are safe because the archive uses idempotency keys.
+    const confirmedClosedBars = result.bars.filter(
+      (bar) => (bar as BiQuoteBar).isClosed === true,
+    ) as BiQuoteBar[];
+    await this.publishClosedBars(request.symbol, request.interval, confirmedClosedBars);
     const visibleBars = result.bars
       .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
         (request.to === undefined || bar.time <= request.to))
