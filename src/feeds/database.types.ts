@@ -78,6 +78,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      market_analysis_reports: {
+        Row: {
+          id:string; owner_id:string; report_key:string; report_type:string; provider:string;
+          symbol:string; preset:string; context_timeframes:string[]; execution_timeframe:string;
+          as_of:string; state:string; direction:string; stage:string; reason:string; report:Json; created_at:string;
+        };
+        Insert: {
+          id?:string; owner_id:string; report_key:string; report_type:'LIVE_PIVOT_ANALYSIS'; provider:string;
+          symbol:string; preset:'classic'|'fast'|'slow'; context_timeframes:string[]; execution_timeframe:string;
+          as_of:string; state:'SIGNAL'|'WAIT'; direction:'bullish'|'bearish'|'neutral'; stage:string; reason:string; report:Json; created_at?:string;
+        };
+        Update: {
+          id?:string; owner_id?:string; report_key?:string; report_type?:'LIVE_PIVOT_ANALYSIS'; provider?:string;
+          symbol?:string; preset?:'classic'|'fast'|'slow'; context_timeframes?:string[]; execution_timeframe?:string;
+          as_of?:string; state?:'SIGNAL'|'WAIT'; direction?:'bullish'|'bearish'|'neutral'; stage?:string; reason?:string; report?:Json; created_at?:string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           created_at: string;
