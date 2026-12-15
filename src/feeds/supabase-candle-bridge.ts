@@ -68,10 +68,10 @@ export class SupabaseCandleBridge {
       sender.subscribe((status) => {
         if(status==='SUBSCRIBED'){
           this.channelReady=true;
-          if(!settled){settled=true;resolve(true);}
+          if(!settled){settled=true;resolve(true);} else this.onState(this.observerReady?'CONNECTED':'ARCHIVE_ONLY');
         } else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
           this.channelReady=false;
-          if(!settled){settled=true;resolve(false);}
+          if(!settled){settled=true;resolve(false);} else this.onState('ARCHIVE_ONLY');
         }
       });
     });
@@ -90,10 +90,10 @@ export class SupabaseCandleBridge {
       observer.subscribe((status) => {
         if(status==='SUBSCRIBED'){
           this.observerReady=true;
-          if(!settled){settled=true;resolve(true);}
+          if(!settled){settled=true;resolve(true);} else this.onState(this.channelReady?'CONNECTED':'ARCHIVE_ONLY');
         } else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
           this.observerReady=false;
-          if(!settled){settled=true;resolve(false);}
+          if(!settled){settled=true;resolve(false);} else this.onState('ARCHIVE_ONLY');
         }
       });
     });
