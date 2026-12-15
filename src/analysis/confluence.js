@@ -60,7 +60,7 @@ export function buildMultiTimeframeConfluence(snapshots, options = {}) {
   const weights = options.weights ?? {};
   const rows = timeframes.map((timeframe) => {
     const result = scoreTimeframe(snapshots?.[timeframe], timeframe);
-    return { timeframe, role: contextTimeframes.includes(timeframe) ? 'CONTEXT' : 'SETUP / EXECUTION', weight: weights[timeframe] ?? 1, ...result };
+    return { timeframe, role: contextTimeframes.includes(timeframe) ? 'CONTEXT' : 'SETUP / EXECUTION', weight: weights[timeframe] ?? 1, ...result, ...(!result.ready ? { reason: snapshots?.[timeframe]?.reason ?? 'History incomplete or failed quality checks.' } : {}) };
   });
   const readyRows = rows.filter((row) => row.ready);
   const totalWeight = rows.reduce((sum, row) => sum + row.weight, 0);
