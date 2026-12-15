@@ -943,6 +943,23 @@ export default function App() {
       <section className="indicator-readout analysis-readout" aria-live="polite">
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
 
+        {(() => {
+          const meterValid = Boolean(analysis?.ready && !analysisError && confluence?.state === 'ALIGNED' &&
+            confluence.rows.length > 0 && confluence.rows.every(row => row.ready));
+          const delta = (confluence?.bullishPercent ?? 0) - (confluence?.bearishPercent ?? 0);
+          const position = !meterValid ? 'wait' : delta >= 35 ? 'strong-buy' : delta >= 12 ? 'buy' :
+            delta <= -35 ? 'strong-sell' : delta <= -12 ? 'sell' : 'neutral';
+          const labels = { 'strong-sell':'STRONG SELL', sell:'SELL', neutral:'NEUTRAL', buy:'BUY', 'strong-buy':'STRONG BUY', wait:'WAIT / UNASSESSED' };
+          const reason = !meterValid ? (confluence?.reason ?? analysisError ?? 'Waiting for fresh, complete and non-conflicting provider evidence.') :
+            position === 'neutral' ? 'Fresh multi-timeframe evidence is balanced.' :
+            'Evidence-weighted direction from confirmed closed-candle analysis.';
+          return <div className={`direction-meter meter-reading-${position}`} role="img" aria-label={labels[position]}>
+            <div className="readout-heading"><div><span className="eyebrow">FIVE-POSITION SHAKY METER</span><h3>Directional evidence</h3></div><span className="readout-status">{meterValid ? 'EVIDENCE VALID' : 'WAIT'}</span></div>
+            <div className="direction-meter-track" aria-hidden="true"><span className="meter-zone meter-strong-sell"></span><span className="meter-zone meter-sell"></span><span className="meter-zone meter-neutral"></span><span className="meter-zone meter-buy"></span><span className="meter-zone meter-strong-buy"></span><span className="meter-needle"></span></div>
+            <div className="direction-meter-labels"><span>STRONG SELL</span><span>SELL</span><span>NEUTRAL</span><span>BUY</span><span>STRONG BUY</span></div>
+            <div className="direction-meter-state"><strong>{labels[position]}</strong><span>{reason}</span></div>
+          </div>;
+        })()}
         <nav className="analysis-tabs" aria-label="Analysis sections">
           <button className={analysisView === 'all' ? 'active' : ''} onClick={() => setAnalysisView('all')}>OVERVIEW</button>
           <button className={analysisView === 'confluence' ? 'active' : ''} onClick={() => setAnalysisView('confluence')}>CONFLUENCE</button>
@@ -972,11 +989,7 @@ export default function App() {
           </div>}
           <div className="preset-flow"><strong>{presetConfig.name}</strong><span>{presetConfig.roles.join('  →  ')}</span></div>
         </div>
-        <div className={`direction-meter ${pivotSignal?.state === 'SIGNAL' ? (pivotSignal.direction === 'bullish' ? (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.momentum?.available && pivotSignal.momentum.allowed ? 'meter-reading-strong-buy' : 'meter-reading-buy') : (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.momentum?.available && pivotSignal.momentum.allowed ? 'meter-reading-strong-sell' : 'meter-reading-sell')) : 'meter-wait'}`} role="img" aria-label={pivotSignal?.state === 'SIGNAL' ? `Qualified pivot signal: ${pivotSignal.direction}` : 'No qualified pivot signal; waiting for closed-candle confirmation'}>
-          <div className="direction-meter-track" aria-hidden="true"><span className="meter-zone meter-strong-sell"></span><span className="meter-zone meter-sell"></span><span className="meter-zone meter-neutral"></span><span className="meter-zone meter-buy"></span><span className="meter-zone meter-strong-buy"></span><span className="meter-needle"></span></div>
-          <div className="direction-meter-labels"><span>STRONG SELL</span><span>SELL</span><span>NEUTRAL</span><span>BUY</span><span>STRONG BUY</span></div>
-          <div className="direction-meter-state"><strong>{pivotSignal?.state === 'SIGNAL' ? (pivotSignal.direction === 'bullish' ? (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.momentum?.available && pivotSignal.momentum.allowed ? 'STRONG BUY' : 'BUY') : (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.volume?.confirmed ? 'STRONG SELL' : 'SELL')) : 'WAIT / UNASSESSED'}</strong><span>{pivotSignal?.state === 'SIGNAL' ? 'Pivot reaction confirmed · plan levels below' : pivotSignal?.reason ?? 'Waiting for provider candles and pivot confirmation.'}</span></div>
-        </div>
+
         <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading selected preset provider candles…'}</p>
         {confluence && <div className="confluence-frames">
           {confluence.rows.map((row) => <div className="confluence-frame" key={row.timeframe}>
