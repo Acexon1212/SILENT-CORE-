@@ -107,3 +107,40 @@ test('a working stream suppresses history polling until it goes quiet', async ()
     timers.restore();
   }
 });
+
+test('history fallback forwards a finality-only change for an unchanged candle', async () => {
+  const timers = installFakeWindow();
+  try {
+    const updates = [];
+    let closed = false;
+    const stop = subscribeWithHistoryFallback({
+      request: { symbol: 'EURUSD', interval: '1m' },
+      idleMs: 7_000,
+      pollMs: 5_000,
+      getBars: async () => [{
+        ...bar(120, 10),
+        tickVolume: 25,
+        volumeType: 'TICK_COUNT',
+        isClosed: closed,
+      }],
+      subscribeBars: () => () => {},
+      onBar: (value) => updates.push(value),
+    });
+
+    timers.run();
+    await flush();
+    await flush();
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].isClosed, false);
+
+    closed = true;
+    timers.run();
+    await flush();
+    await flush();
+    assert.equal(updates.length, 2);
+    assert.equal(updates[1].isClosed, true);
+    stop();
+  } finally {
+    timers.restore();
+  }
+});
