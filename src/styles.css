@@ -197,3 +197,22 @@
 .account-archive-state{color:#8dd6b6;font-size:9px;letter-spacing:1px}
 .account-message{margin:0!important;color:#b6c8d8!important;font-size:10px!important;overflow-wrap:anywhere}
 @media(max-width:520px){.header-actions{gap:6px}.account-button{padding:8px 7px;font-size:8px}.status-label{font-size:8px}.account-panel{right:-4px}}
+
+/* Five-position directional meter: movement is gated by qualified evidence. */
+.direction-meter{margin:14px 0 12px;padding:14px 12px 11px;border:1px solid #29394a;border-radius:6px;background:linear-gradient(180deg,#0d1722,#09111a)}
+.direction-meter-track{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;height:15px}
+.meter-zone{display:block;border-radius:3px;opacity:.72}
+.meter-strong-sell{background:#8d414b}.meter-sell{background:#b8794b}.meter-neutral{background:#697789}.meter-buy{background:#548d78}.meter-strong-buy{background:#3a9c76}
+.meter-needle{position:absolute;left:50%;top:-6px;width:3px;height:28px;border-radius:3px;background:#f2f6fb;box-shadow:0 0 0 2px #0b121b,0 0 12px #dcecff88;transform:translateX(-50%);transition:left 700ms cubic-bezier(.2,.8,.2,1)}
+.meter-wait .meter-needle{left:50%;animation:meter-wait-shake 1.8s ease-in-out infinite}
+.meter-bullish .meter-needle{left:80%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.meter-bearish .meter-needle{left:20%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.direction-meter-labels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin-top:9px}
+.direction-meter-labels span{text-align:center;color:#8293a6;font-size:7px;font-weight:800;letter-spacing:.03em;overflow-wrap:anywhere}
+.direction-meter-state{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #202d3a}
+.direction-meter-state strong{color:#dce7f1;font-size:10px;letter-spacing:.09em}.direction-meter-state span{color:#8293a6;font-size:8px;text-align:right}
+.meter-bullish .meter-zone:nth-child(n+4),.meter-bearish .meter-zone:nth-child(-n+2){opacity:1;filter:brightness(1.2)}
+@keyframes meter-wait-shake{0%,100%{transform:translateX(-50%) rotate(0)}25%{transform:translateX(calc(-50% - 2px)) rotate(-3deg)}75%{transform:translateX(calc(-50% + 2px)) rotate(3deg)}}
+@keyframes meter-qualified-shake{0%,100%{transform:translateX(-50%) rotate(0)}50%{transform:translateX(calc(-50% + 1px)) rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.meter-needle{transition:none;animation:none!important}}
+@media(max-width:420px){.direction-meter{padding:11px 8px}.direction-meter-labels span{font-size:6px}.direction-meter-state{align-items:flex-start;flex-direction:column}.direction-meter-state span{text-align:left}}
