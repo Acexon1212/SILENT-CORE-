@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { Database } from '../feeds/database.types';
 
 type Props = {
-  client: SupabaseClient;
+  client: SupabaseClient<Database>;
   archiveState: string;
   archiveDetail: string;
   onUserChange: (user: User | null) => void;
