@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createChartGrid } from 'openalgo-charts/widget';
 import type { User } from '@supabase/supabase-js';
 import { AccountPanel } from './components/AccountPanel';
