@@ -136,7 +136,8 @@ export class MultiProviderFeed implements DataFeed {
         }
         const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
         if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
-        this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);\n        onBar(bar, meta);
+        this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);
+        onBar(bar, meta);
       },
       onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
     });
