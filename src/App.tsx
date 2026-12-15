@@ -811,7 +811,7 @@ export default function App() {
       confluence:{state:confluence.state,direction:confluence.direction,reason:confluence.reason,rows:confluence.rows},
       pivotMap:{daily:pivotMap.daily,weekly:pivotMap.weekly,zones:pivotMap.zones,convention:pivotMap.convention},
       execution:{setup:pivotSignal.setup??null,plan:pivotSignal.plan??null,momentum:pivotSignal.momentum??null,volume:pivotSignal.volume??null},
-      lastClosedExecutionCandle:pivotSignal.plan?.asOf??null,
+      lastClosedExecutionCandle:pivotSignal.setup?.triggerTime??null,
     },
   } : null;
 
