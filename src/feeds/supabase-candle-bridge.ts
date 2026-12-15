@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { ClosedCandleEvent } from './candle-archive.js';
+import type { Database } from './database.types';
 
 export type CandleArchiveState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ARCHIVE_ONLY';
 
@@ -10,7 +11,7 @@ export class SupabaseCandleBridge {
   private connectPromise: Promise<CandleArchiveState> | null = null;
 
   constructor(
-    private readonly client: SupabaseClient,
+    private readonly client: SupabaseClient<Database>,
     private readonly onState: (state: CandleArchiveState) => void = () => {},
   ) {}
 
