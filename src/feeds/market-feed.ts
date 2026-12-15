@@ -21,6 +21,7 @@ export class MultiProviderFeed implements DataFeed {
   constructor(
     private readonly onQuality?: (symbol: string, interval: string, report: BarQualityReport) => void,
     private readonly onCacheHealth?: (health: CacheHealth) => void,
+    private readonly onClosedCandle?: ClosedCandleSink,
   ) {}
   private readonly biquote = new BiQuoteFeed();
   private readonly cache = new CandleCache();
