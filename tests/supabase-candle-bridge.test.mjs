@@ -16,27 +16,36 @@ const event = toClosedCandleEvent({
 }, 'EURUSD', '5m', 'BiQuote', new Date('2026-12-15T19:00:00Z'));
 
 function fakeClient(subscribeStatus = 'SUBSCRIBED') {
-  const calls = { topic: null, config: null, rows: null, options: null, broadcast: null, removed: false, emitStatus: null };
-  const channel = {
-    subscribe(callback) { calls.emitStatus = callback; callback(subscribeStatus); return this; },
-    async send(payload) { calls.broadcast = payload; return 'ok'; },
-  };
+  const calls = { topic: null, config: null, rows: null, options: null, broadcast: null, removed: false, emitStatus: null, emitObserverStatus:null, observerReceives:0 };
+  const channels=[];
   const client = {
     auth: { getUser: async () => ({ data: { user: { id: 'user-123' } }, error: null }) },
-    channel(topic, options) { calls.topic = topic; calls.config = options.config; return channel; },
-    async removeChannel() { calls.removed = true; },
-    from(table) {
-      assert.equal(table, 'market_candles');
-      return {
-        async upsert(rows, options) {
-          calls.rows = rows;
-          calls.options = options;
-          return { error: null };
+    channel(topic, options) {
+      calls.topic=topic; calls.config=options.config;
+      const index=channels.length;
+      const channel={
+        receive:null,
+        on(_type,_filter,callback){this.receive=callback;return this;},
+        subscribe(callback){
+          if(index===0) calls.emitStatus=callback; else calls.emitObserverStatus=callback;
+          callback(subscribeStatus);return this;
+        },
+        async send(payload){
+          calls.broadcast=payload;
+          if(index===0&&channels[1]?.receive){channels[1].receive({payload:payload.payload});calls.observerReceives++;}
+          return 'ok';
         },
       };
+      channels.push(channel);
+      return channel;
+    },
+    async removeChannel(){calls.removed=true;},
+    from(table){
+      assert.equal(table,'market_candles');
+      return {async upsert(rows,options){calls.rows=rows;calls.options=options;return {error:null};}};
     },
   };
-  return { client, calls };
+  return {client,calls};
 }
 
 test('persists only authenticated-owner rows and broadcasts on a private channel', async () => {
@@ -56,6 +65,8 @@ test('persists only authenticated-owner rows and broadcasts on a private channel
   assert.equal(calls.broadcast.event, 'candles_archived');
   assert.equal(calls.broadcast.payload.count, 1);
   assert.ok(states.includes('CONNECTED'));
+  assert.equal(calls.observerReceives,1);
+  assert.equal(bridge.getRealtimeDiagnostics().receivedBroadcasts,1);
 });
 
 test('keeps durable persistence available when private Realtime authorization is not ready', async () => {
