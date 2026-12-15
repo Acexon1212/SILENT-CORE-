@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createChartGrid } from 'openalgo-charts/widget';
+import type { User } from '@supabase/supabase-js';
+import { AccountPanel } from './components/AccountPanel';
+import { supabaseClient } from './feeds/supabase-client';
+import { SupabaseCandleBridge, type CandleArchiveState } from './feeds/supabase-candle-bridge';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import './indicators/register-smc';
@@ -57,6 +61,7 @@ export default function App() {
   const chartHost = useRef<HTMLDivElement>(null);
   const grid = useRef<ReturnType<typeof createChartGrid> | null>(null);
   const feed = useRef<MultiProviderFeed | null>(null);
+  const archiveBridge = useRef<SupabaseCandleBridge | null>(null);
   const pineWorker = useRef<Worker | null>(null);
   const pineTimeout = useRef<number | null>(null);
   const pineSeries = useRef<PineLineSeries[]>([]);
@@ -70,6 +75,10 @@ export default function App() {
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [storageInfo, setStorageInfo] = useState<{ usage?: number; quota?: number } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
+  const [archiveUser, setArchiveUser] = useState<User | null>(null);
+  const [archiveState, setArchiveState] = useState<CandleArchiveState>('DISCONNECTED');
+  const [archiveMessage, setArchiveMessage] = useState('Sign in to enable private candle archiving.');
+  const handleArchiveUserChange = useCallback((user: User | null) => setArchiveUser(user), []);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
   const [analysis, setAnalysis] = useState<AnalysisSnapshot | null>(null);
@@ -247,10 +256,61 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!archiveUser) {
+      const previous = archiveBridge.current;
+      archiveBridge.current = null;
+      if (previous) void previous.disconnect();
+      setArchiveState('DISCONNECTED');
+      setArchiveMessage('Sign in to enable private candle archiving.');
+      return;
+    }
+    const bridge = new SupabaseCandleBridge(supabaseClient, (state) => {
+      setArchiveState(state);
+      if (state === 'CONNECTED') setArchiveMessage('Private archive and live channel connected.');
+      else if (state === 'ARCHIVE_ONLY') setArchiveMessage('Candle storage is available; private live channel authorization needs attention.');
+    });
+    archiveBridge.current = bridge;
+    void bridge.connect().catch((error: unknown) => {
+      setArchiveState('DISCONNECTED');
+      setArchiveMessage(error instanceof Error ? error.message : 'Could not connect to the private archive.');
+    });
+    return () => {
+      if (archiveBridge.current === bridge) archiveBridge.current = null;
+      void bridge.disconnect();
+    };
+  }, [archiveUser?.id]);
+
+  useEffect(() => {
+    if (!archiveUser || !symbol || !feed.current) return;
+    let active = true;
+    const bridge = archiveBridge.current;
+    if (!bridge) return;
+    setArchiveMessage(`Syncing explicitly closed ${symbol} ${interval} candles…`);
+    void bridge.connect()
+      .then(() => feed.current?.getClosedBars({
+        symbol,
+        exchange: providerForSymbol(symbol),
+        interval,
+        countBack: 500,
+        noCache: true,
+      }))
+      .then((bars) => {
+        if (active && bars) setArchiveMessage(`Archived ${bars.length} provider-confirmed closed candles for ${symbol} ${interval}.`);
+      })
+      .catch((error: unknown) => {
+        if (active) setArchiveMessage(error instanceof Error ? error.message : 'Candle archive sync failed.');
+      });
+    return () => { active = false; };
+  }, [archiveUser?.id, symbol, interval]);
+
+  useEffect(() => {
     if (!chartHost.current || grid.current) return;
     const marketFeed = new MultiProviderFeed((qualitySymbol, qualityInterval, report) => {
       setDataQuality({ symbol: qualitySymbol, interval: qualityInterval, report });
-    }, setCacheHealth);
+    }, setCacheHealth, async (events) => {
+      const bridge = archiveBridge.current;
+      if (bridge) await bridge.publish(events);
+    });
     feed.current = marketFeed;
     const workspaceStorage = createIndexedDbWorkspaceStorage(window.indexedDB, 'silent-core-workspaces');
     const workspaces = new WorkspaceRepository(workspaceStorage, 'silent-core');
@@ -608,6 +668,12 @@ export default function App() {
       <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
         {installPrompt && <button className="install-button" onClick={install}>INSTALL APP</button>}
         {installed && <span className="installed-label">INSTALLED</span>}
+        <AccountPanel
+          client={supabaseClient}
+          archiveState={archiveState}
+          archiveDetail={archiveMessage}
+          onUserChange={handleArchiveUserChange}
+        />
       </div>
     </header>
     <nav className="workspace-nav" aria-label="Workspaces">
