@@ -511,9 +511,9 @@ export default function App() {
               bars.length < 52 ? `only ${bars.length}/52 minimum candles` : '',
               !fresh ? `latest closed candle is stale or future-dated (age ${Number.isFinite(latestAge) ? Math.round(latestAge) + 's' : 'unknown'})` : '',
             ].filter(Boolean);
-            return [timeframe, { ready: false, reason: reasons.join('; ') || snapshot.reason }] as const;
+            return [timeframe, { ready: false, reason: reasons.join('; ') || snapshot.reason, providerCandleCount:bars.length, providerQuality:quality?.quality ?? 'UNASSESSED', latestAgeSeconds:Number.isFinite(latestAge)?Math.round(latestAge):null }] as const;
           }
-          return [timeframe, snapshot] as const;
+          return [timeframe, { ...snapshot, providerCandleCount:bars.length, providerQuality:quality.quality, latestAgeSeconds:Math.round(latestAge) }] as const;
         } catch (error) {
           const reason = controller.signal.aborted ? 'provider history request timed out after 15 seconds'
             : error instanceof Error ? error.message : 'provider history unavailable';
@@ -981,7 +981,7 @@ export default function App() {
         {confluence && <div className="confluence-frames">
           {confluence.rows.map((row) => <div className="confluence-frame" key={row.timeframe}>
             <strong>{row.timeframe.toUpperCase()}</strong><small>{row.role}</small><b>{row.ready ? row.direction.toUpperCase() : 'WAIT'}</b>
-            <span>{row.ready ? `${row.score}/${row.maxScore} evidence` : row.reason ?? 'History incomplete'}</span>
+            <span>{row.ready ? `${row.score}/${row.maxScore} evidence · ${row.providerCandleCount ?? '—'} candles · ${row.latestAgeSeconds ?? '—'}s old · ${row.providerQuality ?? 'UNASSESSED'}` : row.reason ?? 'History incomplete'}</span>
           </div>)}
         </div>}
         {confluence && <div className="confluence-meter">
