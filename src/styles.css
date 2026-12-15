@@ -100,6 +100,7 @@
 .confluence-frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .confluence-frame{display:flex;flex-direction:column;gap:5px;min-width:0;padding:9px 7px;border:1px solid #202d3a;border-radius:4px;background:#0d1621}
 .confluence-frame strong{font-size:9px;color:#8da1b6}
+.confluence-frame small{font-size:7px;letter-spacing:.06em;color:#61768b}
 .confluence-frame b{font-size:10px;color:#dce7f1;overflow-wrap:anywhere}
 .confluence-frame span{font-size:8px;color:#78899b;line-height:1.3}
 .confluence-meter{display:flex;justify-content:space-between;gap:12px;margin-top:11px;padding-top:10px;border-top:1px solid #202d3a}
