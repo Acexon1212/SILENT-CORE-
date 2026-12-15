@@ -477,7 +477,28 @@ export default function App() {
             symbol, exchange: providerForSymbol(symbol), interval: timeframe as CandleInterval,
             countBack: 250, noCache: true,
           });
-          return [timeframe, buildAnalysisSnapshot(bars)] as const;
+          const snapshot = buildAnalysisSnapshot(bars);
+          const quality = currentFeed.getDataQuality(symbol, timeframe);
+          const intervalSeconds: Record<string, number> = {
+            '1m': 60, '5m': 300, '15m': 900, '30m': 1800,
+            '1h': 3600, '4h': 14400, '1d': 86400,
+          };
+          const maxAge = (intervalSeconds[timeframe] ?? 0) * 3;
+          const latestAge = snapshot.lastTime ? Date.now() / 1000 - snapshot.lastTime : Number.POSITIVE_INFINITY;
+          const allProviderClosed = bars.length > 0 && bars.every((bar) => (bar as Bar & { isClosed?: boolean }).isClosed === true);
+          const qualityReady = quality?.quality === 'GOOD' && quality.gaps === 0 &&
+            quality.rejected === 0 && quality.duplicates === 0;
+          const fresh = maxAge > 0 && latestAge >= -60 && latestAge <= maxAge;
+          if (!qualityReady || !allProviderClosed || bars.length < 52 || !fresh || !snapshot.ready) {
+            const reasons = [
+              !qualityReady ? `candle quality ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'})` : '',
+              !allProviderClosed ? 'provider close confirmation missing' : '',
+              bars.length < 52 ? `only ${bars.length}/52 minimum candles` : '',
+              !fresh ? 'latest closed candle is stale or has a future timestamp' : '',
+            ].filter(Boolean);
+            return [timeframe, { ready: false, reason: reasons.join('; ') || snapshot.reason }] as const;
+          }
+          return [timeframe, snapshot] as const;
         }));
         if (!alive) return;
         setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries), {
