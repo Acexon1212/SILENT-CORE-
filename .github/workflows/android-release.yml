@@ -1,19 +1,38 @@
-name: Build SILENT-CORE signed Android release
+name: Publish SILENT-CORE Android release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag, for example v0.3.0"
+        required: true
+        type: string
+      release_name:
+        description: "Release title"
+        required: true
+        default: "SILENT-CORE Android"
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  release:
+  build-and-release:
     runs-on: ubuntu-latest
     steps:
       - name: Check out release candidate
         uses: actions/checkout@v4
         with:
           ref: feature/multi-user-auth
+
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          case "$RELEASE_TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Use a version tag such as v0.3.0"; exit 1 ;;
+          esac
 
       - name: Verify signing secrets
         env:
@@ -36,7 +55,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Install dependencies
         run: |
@@ -51,13 +70,12 @@ jobs:
       - name: Build web assets
         run: npm run build -- --mode android
 
-      - name: Generate and sync Android project
+      - name: Generate Android project
         run: |
           npx cap add android
           npx cap sync android
           sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/' android/variables.gradle
           sed -i 's/targetSdkVersion = .*/targetSdkVersion = 36/' android/variables.gradle
-          grep -E 'compileSdkVersion|targetSdkVersion' android/variables.gradle
 
       - name: Configure release signing
         env:
@@ -87,7 +105,7 @@ jobs:
           }
           GRADLE
 
-      - name: Build signed APK and Play Store bundle
+      - name: Build signed APK and AAB
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -95,17 +113,17 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease bundleRelease
 
-      - name: Upload signed release files
-        uses: actions/upload-artifact@v4
-        with:
-          name: silent-core-signed-release
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 90
-
       - name: Remove signing material
         if: always()
-        working-directory: android
-        run: rm -f release-keystore.jks
+        run: rm -f android/release-keystore.jks
+
+      - name: Create draft GitHub Release with APK and AAB
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name }}
+          generate_release_notes: true
+          draft: true
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
