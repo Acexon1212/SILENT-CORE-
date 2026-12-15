@@ -45,5 +45,28 @@ test('a neutral lower timeframe cannot be treated as confirmation',()=>{
   mixed.institutional.structure.bias='neutral';
   mixed.institutional.liquiditySweeps=[]; mixed.institutional.displacement=[];
   const result=buildMultiTimeframeConfluence({'4h':snapshot(),'1h':snapshot(),'15m':snapshot(),'5m':mixed});
-  assert.equal(result.state,'WAIT');assert.match(result.reason,/15M\/5M confirmation/);
+  assert.equal(result.state,'WAIT');assert.match(result.reason,/confirmation/);
+});
+
+test('classic intraday requires exactly 1H context, 15M structure and 5M execution',()=>{
+  const data={'1h':snapshot(),'15m':snapshot(),'5m':snapshot(),'4h':undefined,'1d':undefined};
+  const result=buildMultiTimeframeConfluence(data,{timeframes:['1h','15m','5m'],contextTimeframes:['1h'],confirmationTimeframes:['15m','5m']});
+  assert.equal(result.state,'ALIGNED');
+  assert.deepEqual(result.rows.map(row=>row.timeframe),['1h','15m','5m']);
+  assert.equal(result.rows[0].role,'CONTEXT');
+});
+test('fast preset can qualify on 1H context and 5M execution without D1 or 4H',()=>{
+  const result=buildMultiTimeframeConfluence({'1h':snapshot(),'5m':snapshot()},{timeframes:['1h','5m'],contextTimeframes:['1h'],confirmationTimeframes:['5m']});
+  assert.equal(result.state,'ALIGNED');
+  assert.equal(result.totalTimeframes,2);
+});
+test('fast preset waits when its selected 1M execution history is missing',()=>{
+  const result=buildMultiTimeframeConfluence({'15m':snapshot()},{timeframes:['15m','1m'],contextTimeframes:['15m'],confirmationTimeframes:['1m']});
+  assert.equal(result.state,'WAIT');
+  assert.equal(result.readyTimeframes,1);
+});
+test('slower intraday accepts 4H context and 30M setup without requiring 1H or 15M',()=>{
+  const result=buildMultiTimeframeConfluence({'4h':snapshot(),'30m':snapshot()},{timeframes:['4h','30m'],contextTimeframes:['4h'],confirmationTimeframes:['30m']});
+  assert.equal(result.state,'ALIGNED');
+  assert.deepEqual(result.rows.map(row=>row.timeframe),['4h','30m']);
 });
