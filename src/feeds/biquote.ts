@@ -173,7 +173,7 @@ export class BiQuoteFeed implements DataFeed {
     if (request.to !== undefined && Number.isFinite(request.to)) url.searchParams.set('to', new Date(request.to * 1000).toISOString());
     const data = await getJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
-    const bars = data.bars.map(mapBiQuoteBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
+    const bars = data.bars.map(mapBiQuoteBar).filter((bar): bar is BiQuoteBar => bar !== null).sort((a, b) => a.time - b.time);
     const unique = new Map<number, Bar>(); for (const bar of bars) unique.set(bar.time, bar);
     return [...unique.values()].filter((bar) => (request.from === undefined || bar.time >= request.from) && (request.to === undefined || bar.time <= request.to));
   }
@@ -186,7 +186,7 @@ export class BiQuoteFeed implements DataFeed {
     const data = await getJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
     const closedRows = data.bars.filter((row) => !!row && typeof row === 'object' && (row as Record<string, unknown>).isOpen === false);
-    const bars = closedRows.map(mapBiQuoteBar).filter((bar): bar is Bar => bar !== null).sort((a, b) => a.time - b.time);
+    const bars = closedRows.map(mapBiQuoteBar).filter((bar): bar is BiQuoteBar => bar !== null).sort((a, b) => a.time - b.time);
     const unique = new Map<number, Bar>();
     for (const bar of bars) unique.set(bar.time, bar);
     return [...unique.values()].filter((bar) =>
