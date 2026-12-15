@@ -48,7 +48,12 @@ export class MultiProviderFeed implements DataFeed {
   setActiveSymbol(symbol: string): void { this.activeSymbol = symbol; }
 
   async getClosedBars(request: BarsRequest): Promise<Bar[]> {
-    const bars = await this.biquote.getClosedBars(request);
+    const providerId = providerForSymbol(request.symbol);
+    const rawBars = await this.biquote.getClosedBars(request);
+    const result = sanitizeBars(rawBars, request.interval, Date.now(), { symbol: request.symbol });
+    this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
+    this.onQuality?.(request.symbol, request.interval, result.report);
+    const bars = result.bars.filter((bar) => bar.isClosed === true);
     await this.publishClosedBars(request.symbol, request.interval, bars as BiQuoteBar[], true);
     return bars;
   }
