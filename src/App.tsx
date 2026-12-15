@@ -86,6 +86,16 @@ export default function App() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [confluence, setConfluence] = useState<MultiTimeframeConfluence | null>(null);
   const [confluenceError, setConfluenceError] = useState<string | null>(null);
+  const [timeframePreset, setTimeframePreset] = useState<'classic'|'fast'|'slow'>('classic');
+  const [fastContextTimeframe, setFastContextTimeframe] = useState<'1h'|'15m'>('1h');
+  const [fastExecutionTimeframe, setFastExecutionTimeframe] = useState<'5m'|'1m'>('5m');
+  const [slowContextTimeframe, setSlowContextTimeframe] = useState<'1d'|'4h'>('4h');
+  const [slowSetupTimeframe, setSlowSetupTimeframe] = useState<'30m'|'15m'>('15m');
+  const presetConfig = useMemo(() => {
+    if (timeframePreset === 'classic') return { name: 'Classic intraday', frames: ['1h','15m','5m'], context: ['1h'], confirmation: ['15m','5m'], roles: ['1H trend direction','15M structure','5M execution'] };
+    if (timeframePreset === 'fast') return { name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe], context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe], roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`] };
+    return { name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe], context: [slowContextTimeframe], confirmation: [slowSetupTimeframe], roles: [`${slowContextTimeframe.toUpperCase()} key zones`,`${slowSetupTimeframe.toUpperCase()} setup`] };
+  }, [timeframePreset,fastContextTimeframe,fastExecutionTimeframe,slowContextTimeframe,slowSetupTimeframe]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'pine' | 'research'>('terminal');
@@ -432,7 +442,7 @@ export default function App() {
         setMessage(`Connecting to ${source} market data…`);
       }
     });
-  }, [symbol]);
+  }, [symbol, presetConfig]);
 
   useEffect(() => {
     if (!symbol || !feed.current) return;
@@ -459,18 +469,22 @@ export default function App() {
     if (!symbol || !feed.current) return;
     let alive = true;
     const currentFeed = feed.current;
-    const frames = ['4h', '1h', '15m', '5m'] as const;
+    const frames = presetConfig.frames;
     const refreshConfluence = async () => {
       try {
         const entries = await Promise.all(frames.map(async (timeframe) => {
           const bars = await currentFeed.getBars({
-            symbol, exchange: providerForSymbol(symbol), interval: timeframe,
+            symbol, exchange: providerForSymbol(symbol), interval: timeframe as CandleInterval,
             countBack: 250, noCache: true,
           });
           return [timeframe, buildAnalysisSnapshot(bars)] as const;
         }));
         if (!alive) return;
-        setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries)));
+        setConfluence(buildMultiTimeframeConfluence(Object.fromEntries(entries), {
+          timeframes: frames, contextTimeframes: presetConfig.context,
+          confirmationTimeframes: presetConfig.confirmation,
+          weights: Object.fromEntries(frames.map((frame,index)=>[frame,index===0?3:2])),
+        }));
         setConfluenceError(null);
       } catch (error) {
         if (!alive) return;
@@ -769,12 +783,29 @@ export default function App() {
           <div><span className="eyebrow">CHECKPOINT 7 · MULTI-TIMEFRAME</span><h3>Human-style confluence review</h3></div>
           <strong className={confluence?.state === 'ALIGNED' ? 'confluence-aligned' : 'confluence-wait'}>{confluence?.state ?? 'LOADING'}</strong>
         </div>
+        <div className="timeframe-preset-controls">
+          <span className="eyebrow">SELECT YOUR TRADING STYLE</span>
+          <div className="preset-buttons" role="group" aria-label="Multi-timeframe preset">
+            <button className={timeframePreset==='classic'?'active':''} onClick={()=>setTimeframePreset('classic')}>CLASSIC INTRADAY</button>
+            <button className={timeframePreset==='fast'?'active':''} onClick={()=>setTimeframePreset('fast')}>FAST / SCALPING</button>
+            <button className={timeframePreset==='slow'?'active':''} onClick={()=>setTimeframePreset('slow')}>SLOWER INTRADAY</button>
+          </div>
+          {timeframePreset==='fast' && <div className="preset-selectors">
+            <label>CONTEXT / MAJOR LEVELS<select value={fastContextTimeframe} onChange={event=>setFastContextTimeframe(event.target.value as '1h'|'15m')}><option value="1h">1H</option><option value="15m">15M</option></select></label>
+            <label>ENTRY TIMEFRAME<select value={fastExecutionTimeframe} onChange={event=>setFastExecutionTimeframe(event.target.value as '5m'|'1m')}><option value="5m">5M</option><option value="1m">1M</option></select></label>
+          </div>}
+          {timeframePreset==='slow' && <div className="preset-selectors">
+            <label>KEY ZONES<select value={slowContextTimeframe} onChange={event=>setSlowContextTimeframe(event.target.value as '1d'|'4h')}><option value="1d">1D</option><option value="4h">4H</option></select></label>
+            <label>SETUP TIMEFRAME<select value={slowSetupTimeframe} onChange={event=>setSlowSetupTimeframe(event.target.value as '30m'|'15m')}><option value="30m">30M</option><option value="15m">15M</option></select></label>
+          </div>}
+          <div className="preset-flow"><strong>{presetConfig.name}</strong><span>{presetConfig.roles.join('  →  ')}</span></div>
+        </div>
         <div className={`direction-meter ${confluence?.state === 'ALIGNED' ? (confluence.direction === 'bullish' ? (confluence.bullishPercent >= 85 ? 'meter-reading-strong-buy' : 'meter-reading-buy') : (confluence.bearishPercent >= 85 ? 'meter-reading-strong-sell' : 'meter-reading-sell')) : 'meter-wait'}`} role="img" aria-label={confluence?.state === 'ALIGNED' ? `Directional evidence: ${confluence.direction}` : 'Directional meter unavailable; waiting for verified alignment'}>
           <div className="direction-meter-track" aria-hidden="true"><span className="meter-zone meter-strong-sell"></span><span className="meter-zone meter-sell"></span><span className="meter-zone meter-neutral"></span><span className="meter-zone meter-buy"></span><span className="meter-zone meter-strong-buy"></span><span className="meter-needle"></span></div>
           <div className="direction-meter-labels"><span>STRONG SELL</span><span>SELL</span><span>NEUTRAL</span><span>BUY</span><span>STRONG BUY</span></div>
           <div className="direction-meter-state"><strong>{confluence?.state === 'ALIGNED' ? (confluence.direction === 'bullish' ? (confluence.bullishPercent >= 85 ? 'STRONG BUY' : 'BUY') : (confluence.bearishPercent >= 85 ? 'STRONG SELL' : 'SELL')) : 'WAIT / UNASSESSED'}</strong><span>{confluence?.state === 'ALIGNED' ? 'Confirmed evidence alignment · not a probability' : 'No directional promotion while data is incomplete or conflicting'}</span></div>
         </div>
-        <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading 4H, 1H, 15M and 5M provider candles…'}</p>
+        <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading selected preset provider candles…'}</p>
         {confluence && <div className="confluence-frames">
           {confluence.rows.map((row) => <div className="confluence-frame" key={row.timeframe}>
             <strong>{row.timeframe.toUpperCase()}</strong><b>{row.ready ? row.direction.toUpperCase() : 'WAIT'}</b>
