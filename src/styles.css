@@ -216,3 +216,10 @@
 @keyframes meter-qualified-shake{0%,100%{transform:translateX(-50%) rotate(0)}50%{transform:translateX(calc(-50% + 1px)) rotate(1deg)}}
 @media(prefers-reduced-motion:reduce){.meter-needle{transition:none;animation:none!important}}
 @media(max-width:420px){.direction-meter{padding:11px 8px}.direction-meter-labels span{font-size:6px}.direction-meter-state{align-items:flex-start;flex-direction:column}.direction-meter-state span{text-align:left}}
+
+/* Distinguish the four directional positions using the evidence share, never while WAIT. */
+.meter-reading-strong-sell .meter-needle{left:10%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.meter-reading-sell .meter-needle{left:30%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.meter-reading-buy .meter-needle{left:70%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.meter-reading-strong-buy .meter-needle{left:90%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
+.meter-reading-strong-sell .meter-zone:nth-child(-n+1),.meter-reading-sell .meter-zone:nth-child(2),.meter-reading-buy .meter-zone:nth-child(4),.meter-reading-strong-buy .meter-zone:nth-child(n+5){opacity:1;filter:brightness(1.25)}
