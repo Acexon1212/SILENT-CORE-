@@ -223,3 +223,15 @@
 .meter-reading-buy .meter-needle{left:70%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
 .meter-reading-strong-buy .meter-needle{left:90%;animation:meter-qualified-shake 2.4s ease-in-out infinite}
 .meter-reading-strong-sell .meter-zone:nth-child(-n+1),.meter-reading-sell .meter-zone:nth-child(2),.meter-reading-buy .meter-zone:nth-child(4),.meter-reading-strong-buy .meter-zone:nth-child(n+5){opacity:1;filter:brightness(1.25)}
+
+/* Responsive timeframe preset selector for the Checkpoint 7 live analysis panel. */
+.timeframe-preset-controls{display:grid;gap:10px;margin:12px 0 15px;padding:12px;border:1px solid #263747;border-radius:6px;background:#0b151f}
+.preset-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.preset-buttons button{flex:1 1 130px;min-height:34px;padding:7px 9px;border:1px solid #34485a;border-radius:4px;background:#101d29;color:#9aabba;font-size:9px;font-weight:800;letter-spacing:.04em}
+.preset-buttons button.active{border-color:#6c9fbd;background:#193347;color:#e1f1fb}
+.preset-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.preset-selectors label{display:grid;gap:5px;color:#8da1b4;font-size:8px;font-weight:800;letter-spacing:.06em}
+.preset-selectors select{width:100%;min-height:36px;padding:7px 9px;border:1px solid #34485a;border-radius:4px;background:#101d29;color:#dce7f1;font:inherit;font-size:12px}
+.preset-flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#8da1b4;font-size:9px}
+.preset-flow strong{color:#dce7f1;font-size:10px}
+@media(max-width:420px){.preset-selectors{grid-template-columns:1fr}.preset-buttons button{flex-basis:100%}}
