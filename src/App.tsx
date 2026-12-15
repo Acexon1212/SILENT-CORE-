@@ -829,8 +829,8 @@ export default function App() {
         <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading selected preset provider candles…'}</p>
         {confluence && <div className="confluence-frames">
           {confluence.rows.map((row) => <div className="confluence-frame" key={row.timeframe}>
-            <strong>{row.timeframe.toUpperCase()}</strong><b>{row.ready ? row.direction.toUpperCase() : 'WAIT'}</b>
-            <span>{row.ready ? `${row.score}/${row.maxScore} evidence` : 'History incomplete'}</span>
+            <strong>{row.timeframe.toUpperCase()}</strong><small>{row.role}</small><b>{row.ready ? row.direction.toUpperCase() : 'WAIT'}</b>
+            <span>{row.ready ? `${row.score}/${row.maxScore} evidence` : row.reason ?? 'History incomplete'}</span>
           </div>)}
         </div>}
         {confluence && <div className="confluence-meter">
