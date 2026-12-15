@@ -559,9 +559,17 @@ export default function App() {
           countBack: 90, noCache: true,
         });
         if (!alive) return;
+        const quality = currentFeed.getDataQuality(symbol,'1d');
+        if (quality?.quality !== 'GOOD' || quality.gaps !== 0 || quality.rejected !== 0 || quality.duplicates !== 0) {
+          throw new Error(`Daily pivot source quality is ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'}, rejected ${quality?.rejected ?? 'unknown'}, duplicates ${quality?.duplicates ?? 'unknown'}).`);
+        }
         if (bars.length < 15) throw new Error(`Only ${bars.length}/15 closed daily candles are available; daily and weekly pivots need prior completed periods.`);
-        const result = buildPivotMap(bars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>, Date.now() / 1000, {
+        const asOf=Date.now()/1000;
+        const latestDailyAge=asOf-(bars.at(-1)?.time ?? 0);
+        if(latestDailyAge>4*86400||latestDailyAge < -60) throw new Error('Latest closed daily pivot source candle is stale or future-dated.');
+        const result = buildPivotMap(bars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>, asOf, {
           currentPrice: bars.at(-1)?.close,
+          minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
         });
         if (!alive) return;
         setPivotMap(result);
