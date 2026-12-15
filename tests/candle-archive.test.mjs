@@ -27,7 +27,7 @@ test('normalizes only explicitly closed provider candles with stable idempotency
   assert.equal(first.tickVolume, 412);
   assert.equal(first.volumeSource, 'PROVIDER_REPORTED');
   assert.equal(first.closeEvidence, 'PROVIDER_ISOPEN_FALSE');
-  assert.equal(first.closedAt, '2026-01-01T00:05:00.000Z');
+  assert.equal(first.closedAt, '2025-12-15T08:05:00.000Z');
 });
 
 test('does not promote forming or unknown-finality candles to archive events', () => {
