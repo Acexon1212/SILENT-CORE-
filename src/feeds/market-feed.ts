@@ -14,7 +14,7 @@ export type { MarketProviderId } from './provider-routing.js';
 
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: FeedStatus, detail?: string) => void;
-type ClosedCandleSink = (event: ClosedCandleEvent) => void | Promise<void>;
+type ClosedCandleSink = (events: readonly ClosedCandleEvent[]) => void | Promise<void>;
 export type CacheHealth = { state: 'READY' | 'DEGRADED'; detail?: string };
 
 export class MultiProviderFeed implements DataFeed {
@@ -49,17 +49,28 @@ export class MultiProviderFeed implements DataFeed {
 
   async getClosedBars(request: BarsRequest): Promise<Bar[]> {
     const bars = await this.biquote.getClosedBars(request);
-    for (const bar of bars) this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);
+    await this.publishClosedBars(request.symbol, request.interval, bars as BiQuoteBar[], true);
     return bars;
   }
 
-  private publishClosedBar(symbol: string, interval: string, bar: BiQuoteBar): void {
+  private async publishClosedBars(
+    symbol: string,
+    interval: string,
+    bars: readonly BiQuoteBar[],
+    propagateError = false,
+  ): Promise<void> {
     if (!this.onClosedCandle) return;
-    const event = toClosedCandleEvent(bar, symbol, interval, providerForSymbol(symbol));
-    if (!event) return;
-    void Promise.resolve(this.onClosedCandle(event)).catch((error: unknown) => {
-      console.warn('[SILENT CORE] Closed-candle archive callback failed:', error);
+    const events = bars.flatMap((bar) => {
+      const event = toClosedCandleEvent(bar, symbol, interval, providerForSymbol(symbol));
+      return event ? [event] : [];
     });
+    if (!events.length) return;
+    try {
+      await this.onClosedCandle(events);
+    } catch (error) {
+      console.warn('[SILENT CORE] Closed-candle archive callback failed:', error);
+      if (propagateError) throw error;
+    }
   }
 
   async getBars(request: BarsRequest): Promise<Bar[]> {
@@ -136,7 +147,7 @@ export class MultiProviderFeed implements DataFeed {
         }
         const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
         if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
-        this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);
+        void this.publishClosedBars(request.symbol, request.interval, [bar as BiQuoteBar]);
         onBar(bar, meta);
       },
       onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
