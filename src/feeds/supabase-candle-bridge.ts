@@ -105,7 +105,7 @@ export class SupabaseCandleBridge {
 
   async publish(events: readonly ClosedCandleEvent[]): Promise<void> {
     if (!events.length) return;
-    if (!this.userId) await this.connect();
+    await this.connect();
     if (!this.userId) throw new Error('No authenticated Supabase user is available.');
     const userId = this.userId;
     const rows = events.map((event) => ({
