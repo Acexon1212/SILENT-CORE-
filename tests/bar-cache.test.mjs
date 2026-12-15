@@ -62,3 +62,15 @@ test('reclaims oldest records and retries after a quota exception', async () => 
   assert.equal(rows.some((row) => row.time === 60), false);
   cache.close();
 });
+
+test('preserves provider volume and tick-volume metadata in IndexedDB', async () => {
+  const cache = new CandleCache(100, 100, 'silent-core-cache-volume-test');
+  const source = { ...bar(60), volume: 0, tickVolume: 412, volumeType: 'PROVIDER_REPORTED', isClosed: true };
+  await cache.save('BiQuote', 'EURUSD', '1m', [source]);
+  const [saved] = await cache.read('BiQuote', 'EURUSD', '1m');
+  assert.equal(saved.volume, 0);
+  assert.equal(saved.tickVolume, 412);
+  assert.equal(saved.volumeType, 'PROVIDER_REPORTED');
+  assert.equal(saved.isClosed, true);
+  cache.close();
+});
