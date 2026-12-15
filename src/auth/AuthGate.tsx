@@ -1,4 +1,5 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from './supabase';
 import './auth.css';
@@ -126,7 +127,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           <input id="sc-auth-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
           {mode !== 'reset' && <>
             <label htmlFor="sc-auth-password">PASSWORD</label>
-            <input id="sc-auth-password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" />
+            <input id="sc-auth-password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 8 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" />
           </>}
           {error && <p className="sc-auth-error" role="alert">{error}</p>}
           {notice && <p className="sc-auth-notice" role="status">{notice}</p>}
