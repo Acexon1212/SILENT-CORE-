@@ -51,3 +51,7 @@ test('rejects invalid OHLC, unsupported intervals and invalid retrieval times', 
   assert.equal(toClosedCandleEvent(bar(), 'BTCUSD', '2m', 'BiQuote'), null);
   assert.equal(toClosedCandleEvent(bar(), 'BTCUSD', '5m', 'BiQuote', new Date(Number.NaN)), null);
 });
+
+test('does not label an unverified provider as having BiQuote close evidence', () => {
+  assert.equal(toClosedCandleEvent(bar(), 'BTCUSD', '5m', 'OtherProvider'), null);
+});
