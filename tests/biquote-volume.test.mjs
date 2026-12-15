@@ -51,3 +51,14 @@ test('does not coerce malformed or negative volume values', () => {
   assert.equal(bar.tickVolume, undefined);
   assert.equal(bar.volumeType, 'UNAVAILABLE');
 });
+
+test('marks forming and unspecified candles as not confirmed closed', () => {
+  const forming = mapBiQuoteBar({
+    openTime: 1_765_785_600, open: 100, high: 105, low: 99, close: 103, isOpen: true,
+  });
+  const unspecified = mapBiQuoteBar({
+    openTime: 1_765_785_660, open: 100, high: 105, low: 99, close: 103,
+  });
+  assert.equal(forming?.isClosed, false);
+  assert.equal(unspecified?.isClosed, undefined);
+});
