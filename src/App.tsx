@@ -14,6 +14,7 @@ import { quoteFreshness } from './feeds/market-session.js';
 import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
+import { buildPivotMap } from './analysis/pivot-zones.js';
 import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
 import { attachPinePlots, type PineChartHost, type PineLineSeries } from './pine/chart-adapter.js';
 import { runEmaCrossoverResearch, type BacktestConfig, type ResearchBacktestResult } from './research/backtest.js';
@@ -86,6 +87,8 @@ export default function App() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [confluence, setConfluence] = useState<MultiTimeframeConfluence | null>(null);
   const [confluenceError, setConfluenceError] = useState<string | null>(null);
+  const [pivotMap, setPivotMap] = useState<ReturnType<typeof buildPivotMap> | null>(null);
+  const [pivotMapError, setPivotMapError] = useState<string | null>(null);
   const [timeframePreset, setTimeframePreset] = useState<'classic'|'fast'|'slow'>('classic');
   const [fastContextTimeframe, setFastContextTimeframe] = useState<'1h'|'15m'>('1h');
   const [fastExecutionTimeframe, setFastExecutionTimeframe] = useState<'5m'|'1m'>('5m');
@@ -521,6 +524,37 @@ export default function App() {
 
   useEffect(() => {
     if (!symbol || !feed.current) return;
+    let alive = true;
+    const currentFeed = feed.current;
+    const refreshPivotMap = async () => {
+      setPivotMap(null);
+      setPivotMapError(null);
+      try {
+        const bars = await currentFeed.getClosedBars({
+          symbol, exchange: providerForSymbol(symbol), interval: '1d',
+          countBack: 90, noCache: true,
+        });
+        if (!alive) return;
+        if (bars.length < 15) throw new Error(`Only ${bars.length}/15 closed daily candles are available; daily and weekly pivots need prior completed periods.`);
+        const result = buildPivotMap(bars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>, Date.now() / 1000, {
+          currentPrice: bars.at(-1)?.close,
+        });
+        if (!alive) return;
+        setPivotMap(result);
+        if (!result.ready) setPivotMapError(result.reason);
+      } catch (error) {
+        if (!alive) return;
+        setPivotMap(null);
+        setPivotMapError(error instanceof Error ? error.message : 'Daily / weekly pivot history unavailable.');
+      }
+    };
+    void refreshPivotMap();
+    const timer = window.setInterval(() => { void refreshPivotMap(); }, 60_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [symbol, feedReady]);
+
+  useEffect(() => {
+    if (!symbol || !feed.current) return;
     const controller = new AbortController();
     let alive = true;
     const currentFeed = feed.current;
@@ -838,6 +872,22 @@ export default function App() {
           <span>BEARISH EVIDENCE <b>{confluence.bearishPercent}%</b></span>
         </div>}
         <p className="analysis-footnote">Evidence agreement is not win probability. WAIT is intentional when history is incomplete, timeframes conflict, or confirmation is missing. This panel does not generate orders or replace human risk assessment.</p>
+        <section className="pivot-map-panel">
+          <div className="section-heading"><div><strong>DAILY + WEEKLY PIVOT MAP</strong><span>Higher-period battlegrounds · lower-timeframe reaction required</span></div><b>{pivotMap?.ready ? 'MAP READY' : 'WAIT / DATA'}</b></div>
+          {pivotMapError && <p className="analysis-warning">{pivotMapError}</p>}
+          {pivotMap?.ready && <>
+            <p className="confluence-reason">Bias reference: {pivotMap.bias.replaceAll('_',' ')} · current reference uses the last closed daily candle. {pivotMap.convention}</p>
+            <div className="pivot-level-grid">
+              <div><strong>DAILY · {pivotMap.daily?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.daily?.[key])}</b></span>)}</div>
+              <div><strong>WEEKLY · {pivotMap.weekly?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.weekly?.[key])}</b></span>)}</div>
+            </div>
+            <div className="pivot-overlap-list"><strong>DAILY / WEEKLY OVERLAP ZONES</strong>
+              {pivotMap.zones.length ? pivotMap.zones.map((zone,index)=><span key={index}>{zone.levels.map((level)=>level.period+' '+level.name).join(' + ')} · {formatMetric(zone.low)}–{formatMetric(zone.high)}</span>) : <span>No overlap within the configured 0.05% tolerance.</span>}
+            </div>
+          </>}
+          <p className="analysis-footnote">Pivots are calculated from prior completed UTC periods. Verify that UTC boundaries match the instrument's trading session. Daily levels map intraday support/resistance; weekly levels provide broader context. This map does not confirm a bounce, breakout, retest, or trade entry.</p>
+        </section>
+
       </section>
         {analysisError && <p className="analysis-warning">Analysis refresh failed: {analysisError}. Last successful values are not treated as current.</p>}
         {!analysis && !analysisError && <p className="analysis-muted">Loading up to 250 verified candles for {symbol} · {interval}…</p>}
