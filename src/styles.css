@@ -271,3 +271,8 @@
 .live-report-detail{margin-top:9px;border-top:1px solid #29394a;padding:9px 0;color:#9eafc1;font-size:10px}
 .live-report-detail summary{cursor:pointer;color:#c3d2e0}
 .live-report-detail pre{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:6px;background:#080e17;color:#b8c9da;font-size:9px;line-height:1.5}
+
+/* Five-position evidence meter: WAIT remains centred when evidence is not usable. */
+.meter-reading-wait .meter-needle{left:50%;animation:meter-wait-shake 1.8s ease-in-out infinite}
+.meter-reading-neutral .meter-needle{left:50%;animation:meter-qualified-shake 2.8s ease-in-out infinite}
+.meter-reading-neutral .meter-zone:nth-child(3){opacity:1;filter:brightness(1.25)}
