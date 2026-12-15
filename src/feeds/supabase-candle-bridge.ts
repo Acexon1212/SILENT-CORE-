@@ -55,15 +55,23 @@ export class SupabaseCandleBridge {
     const state = await new Promise<CandleArchiveState>((resolve) => {
       let settled = false;
       channel.subscribe((status) => {
-        if (settled) return;
         if (status === 'SUBSCRIBED') {
-          settled = true;
           this.channelReady = true;
-          resolve('CONNECTED');
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          settled = true;
+          this.onState('CONNECTED');
+          if (!settled) {
+            settled = true;
+            resolve('CONNECTED');
+          }
+          return;
+        }
+
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           this.channelReady = false;
-          resolve('ARCHIVE_ONLY');
+          this.onState('ARCHIVE_ONLY');
+          if (!settled) {
+            settled = true;
+            resolve('ARCHIVE_ONLY');
+          }
         }
       });
     });
