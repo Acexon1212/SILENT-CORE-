@@ -66,3 +66,17 @@ References:
 - Historical backfill and reconnect/recovery tests: pending.
 
 A provider is not marked production-verified until the app records successful REST, WebSocket, stale-data, reconnect, and source-attribution tests on real devices.
+
+
+## Volume and candle-finality adapter update — 2026-12-15
+
+The BiQuote adapter now preserves these fields separately when present in REST OHLC and SignalR candle payloads:
+
+- `volume`: provider-reported candle volume; retained as the chart bar's optional `volume` field. Its economic meaning remains instrument/provider-specific and must not automatically be called exchange-traded volume.
+- `tickVolume`: retained separately as `tickVolume`; it is a count of price updates, not traded quantity.
+- `volumeType`: identifies whether the chart's `volume` field is provider-reported, unavailable, or represented by a tick-count-only payload. The original tick count remains separately available in all cases.
+- `isClosed`: derived only when the provider supplies an explicit boolean `isOpen`. Missing finality remains unknown.
+
+The closed-history method now requires `isOpen === false`; missing `isOpen` is not silently treated as closed. The IndexedDB cache stores arbitrary bar properties, and a regression test verifies that volume/tick-volume/finality metadata survives caching.
+
+Automated mapping and cache tests are committed. They verify adapter behavior using controlled payloads, not a live BiQuote network response. Device-level provider verification remains pending. Do not enable volume confirmation for an instrument until the payload's field semantics and availability have been observed for that instrument.
