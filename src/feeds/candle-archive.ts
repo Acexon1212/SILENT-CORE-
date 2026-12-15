@@ -52,7 +52,7 @@ export function toClosedCandleEvent(
   const normalizedProvider = provider.trim();
   const duration = INTERVAL_SECONDS[normalizedTimeframe];
 
-  if (bar.isClosed !== true || !normalizedSymbol || !normalizedProvider || !duration) return null;
+  if (bar.isClosed !== true || !normalizedSymbol || normalizedProvider.toLowerCase() !== 'biquote' || !duration) return null;
   if (!Number.isFinite(bar.time) || bar.time <= 0) return null;
   if (![bar.open, bar.high, bar.low, bar.close].every((value) =>
     Number.isFinite(value) && value > 0)) return null;
@@ -76,7 +76,7 @@ export function toClosedCandleEvent(
   return {
     idempotencyKey: [normalizedProvider, normalizedSymbol, normalizedTimeframe, openedAt].join('|'),
     provider: normalizedProvider,
-    feed: 'BiQuote SignalR/REST',
+    feed: normalizedProvider,
     symbol: normalizedSymbol,
     timeframe: normalizedTimeframe,
     openedAt,
