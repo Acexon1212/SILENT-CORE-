@@ -3,7 +3,7 @@ import { createChartGrid } from 'openalgo-charts/widget';
 import type { User } from '@supabase/supabase-js';
 import { AccountPanel } from './components/AccountPanel';
 import { supabaseClient } from './feeds/supabase-client';
-import { SupabaseCandleBridge, type CandleArchiveState, type CandleBroadcastNotice } from './feeds/supabase-candle-bridge';
+import { SupabaseCandleBridge, type CandleArchiveState } from './feeds/supabase-candle-bridge';
 import { WorkspaceRepository, createIndexedDbWorkspaceStorage } from 'openalgo-charts/workspace';
 import 'openalgo-charts/indicators';
 import './indicators/register-smc';
@@ -81,7 +81,6 @@ export default function App() {
   const [archiveUser, setArchiveUser] = useState<User | null>(null);
   const [archiveState, setArchiveState] = useState<CandleArchiveState>('DISCONNECTED');
   const [archiveMessage, setArchiveMessage] = useState('Sign in to enable private candle archiving.');
-  const [archiveBroadcast, setArchiveBroadcast] = useState<CandleBroadcastNotice | null>(null);
   const handleArchiveUserChange = useCallback((user: User | null) => setArchiveUser(user), []);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [message, setMessage] = useState('Connecting to the selected market-data provider…');
@@ -279,7 +278,6 @@ export default function App() {
       if (previous) void previous.disconnect();
       setArchiveState('DISCONNECTED');
       setArchiveMessage('Sign in to enable private candle archiving.');
-      setArchiveBroadcast(null);
       return;
     }
     const bridge = new SupabaseCandleBridge(supabaseClient, (state) => {
@@ -287,7 +285,6 @@ export default function App() {
       if (state === 'CONNECTED') setArchiveMessage('Private sender and independent authenticated broadcast observer are connected.');
       else if (state === 'ARCHIVE_ONLY') setArchiveMessage('Candle storage is available; sender or private broadcast observer authorization needs attention.');
     }, (notice) => {
-      setArchiveBroadcast(notice);
       setArchiveMessage(`Private Realtime broadcast received: ${notice.symbol} ${notice.timeframe} · ${notice.count} candles · ${new Date(notice.receivedAt).toLocaleTimeString()}.`);
     });
     archiveBridge.current = bridge;
