@@ -48,7 +48,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setNotice('');
     try {
       if (mode === 'signup') {
-        const { data, error: authError } = await supabase.auth.signUp({ email: email.trim(), password });
+        const { data, error: authError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
         if (authError) throw authError;
         setNotice(data.session
           ? 'Account created. You are signed in.'
@@ -87,6 +91,30 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     sessionStorage.removeItem('silent-core-guest');
   };
 
+  const deleteAccount = async () => {
+    if (!supabase || !session) return;
+    const confirmed = window.confirm(
+      'Permanently delete your SILENT-CORE account and profile? This cannot be undone.'
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { error: deletionError } = await supabase.functions.invoke('delete-account');
+      if (deletionError) throw deletionError;
+      await supabase.auth.signOut({ scope: 'local' });
+      setSession(null);
+      setGuest(false);
+      sessionStorage.removeItem('silent-core-guest');
+      setNotice('Your account deletion request was completed.');
+    } catch (deletionError) {
+      setError(deletionError instanceof Error ? deletionError.message : 'Account deletion failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!supabaseConfigured) {
     return (
       <>
@@ -108,8 +136,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <div className="sc-auth-status">
           <span className="sc-auth-status-dot" />
           {session ? (session.user.email ?? 'SIGNED IN') : 'GUEST SESSION'}
+          {session && <button type="button" onClick={deleteAccount} disabled={busy}>{busy ? 'PLEASE WAIT…' : 'DELETE ACCOUNT'}</button>}
           <button type="button" onClick={signOut}>{session ? 'SIGN OUT' : 'EXIT GUEST'}</button>
         </div>
+        {error && <p className="sc-auth-error" role="alert">{error}</p>}
+        {notice && <p className="sc-auth-notice" role="status">{notice}</p>}
         {children}
       </>
     );
