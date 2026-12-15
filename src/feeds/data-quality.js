@@ -20,7 +20,15 @@ export function sanitizeBars(input, interval, nowMs = Date.now(), options = {}) 
       rejected++;
       continue;
     }
-    const bar = {time, open, high, low, close};
+    const volume = typeof value.volume === 'number' && Number.isFinite(value.volume) && value.volume >= 0
+      ? { volume: value.volume } : {};
+    const tickVolume = typeof value.tickVolume === 'number' &&
+      Number.isFinite(value.tickVolume) && value.tickVolume >= 0
+      ? { tickVolume: value.tickVolume } : {};
+    const volumeType = ['PROVIDER_REPORTED', 'TICK_COUNT', 'UNAVAILABLE'].includes(value.volumeType)
+      ? { volumeType: value.volumeType } : {};
+    const finality = typeof value.isClosed === 'boolean' ? { isClosed: value.isClosed } : {};
+    const bar = {time, open, high, low, close, ...volume, ...tickVolume, ...volumeType, ...finality};
     if (unique.has(time)) duplicates++;
     unique.set(time, bar);
   }
