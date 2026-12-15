@@ -47,3 +47,12 @@ test('overlap zones only pair daily and weekly levels within explicit tolerance'
 test('invalid timestamp is rejected', () => {
   assert.throws(() => buildPivotMap(sampleDays(), Number.NaN), /asOf/);
 });
+
+test('rejects an incomplete prior weekly source period',()=>{
+  const bars=sampleDays();
+  const priorWeek=bars.filter((bar)=>bar.time>=Date.UTC(2026,0,12)/1000&&bar.time<Date.UTC(2026,0,19)/1000);
+  const incomplete=bars.filter((bar)=>!priorWeek.includes(bar)||bar.time<Date.UTC(2026,0,15)/1000);
+  const result=buildPivotMap(incomplete,Date.UTC(2026,0,20)/1000,{minimumWeeklyCandles:5});
+  assert.equal(result.ready,false);
+  assert.match(result.reason,/weekly pivot period has only 3\/5/);
+});
