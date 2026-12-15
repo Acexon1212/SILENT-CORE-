@@ -3,7 +3,8 @@ const DEFAULT_POLL_MS = 5_000;
 
 function barSignature(bar) {
   return JSON.stringify([
-    bar.time, bar.open, bar.high, bar.low, bar.close, bar.volume, bar.tickVolume,\n    bar.volumeType, bar.isClosed, bar.oi,
+    bar.time, bar.open, bar.high, bar.low, bar.close, bar.volume, bar.tickVolume,
+    bar.volumeType, bar.isClosed, bar.oi,
   ]);
 }
 
