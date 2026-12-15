@@ -2,7 +2,8 @@ import type {
   Bar, BarSubscriptionOptions, BarsRequest, DataFeed, LiveBarMeta,
   SymbolMatch, SymbolSearchRequest, UnsubscribeFn,
 } from 'openalgo-charts';
-import { BiQuoteFeed, getQuote as getBiQuote, type Quote } from './biquote';
+import { BiQuoteFeed, getQuote as getBiQuote, type BiQuoteBar, type Quote } from './biquote';
+import { toClosedCandleEvent, type ClosedCandleEvent } from './candle-archive.js';
 import { CandleCache } from './bar-cache';
 import { providerForSymbol, type MarketProviderId } from './provider-routing.js';
 import { sanitizeBars, type BarQualityReport } from './data-quality.js';
@@ -13,6 +14,7 @@ export type { MarketProviderId } from './provider-routing.js';
 
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: FeedStatus, detail?: string) => void;
+type ClosedCandleSink = (event: ClosedCandleEvent) => void | Promise<void>;
 export type CacheHealth = { state: 'READY' | 'DEGRADED'; detail?: string };
 
 export class MultiProviderFeed implements DataFeed {
@@ -44,7 +46,20 @@ export class MultiProviderFeed implements DataFeed {
 
   setActiveSymbol(symbol: string): void { this.activeSymbol = symbol; }
 
-  async getClosedBars(request: BarsRequest): Promise<Bar[]> { return this.biquote.getClosedBars(request); }
+  async getClosedBars(request: BarsRequest): Promise<Bar[]> {
+    const bars = await this.biquote.getClosedBars(request);
+    for (const bar of bars) this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);
+    return bars;
+  }
+
+  private publishClosedBar(symbol: string, interval: string, bar: BiQuoteBar): void {
+    if (!this.onClosedCandle) return;
+    const event = toClosedCandleEvent(bar, symbol, interval, providerForSymbol(symbol));
+    if (!event) return;
+    void Promise.resolve(this.onClosedCandle(event)).catch((error: unknown) => {
+      console.warn('[SILENT CORE] Closed-candle archive callback failed:', error);
+    });
+  }
 
   async getBars(request: BarsRequest): Promise<Bar[]> {
     const providerId = providerForSymbol(request.symbol);
@@ -120,7 +135,7 @@ export class MultiProviderFeed implements DataFeed {
         }
         const lastKnown = this.lastBarTimes.get(seriesKey) ?? 0;
         if (bar.time > lastKnown) this.lastBarTimes.set(seriesKey, bar.time);
-        onBar(bar, meta);
+        this.publishClosedBar(request.symbol, request.interval, bar as BiQuoteBar);\n        onBar(bar, meta);
       },
       onError: (error) => console.warn(`[SILENT CORE] Candle recovery failed for ${request.symbol} ${request.interval}:`, error.message),
     });
