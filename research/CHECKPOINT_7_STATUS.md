@@ -28,3 +28,26 @@
 - Automated tests prove incomplete/conflicting evidence remains WAIT.
 - User confirms the live deployed panel works on Android and all four timeframe histories populate correctly.
 - Then proceed to checkpoint 8 — market scanner.
+
+
+## Preset-specific live validation and pivot signal extension
+
+- The original fixed 4H/1H/15M/5M requirement is superseded by three selectable presets:
+  - Classic: 1H context → 15M structure → 5M execution.
+  - Fast: 1H or 15M context → 5M or 1M execution.
+  - Slower: 1D or 4H context → 30M or 15M setup.
+- Each preset requests only its selected frames. Per-frame provider failures are isolated and surfaced; stale, missing, timed-out or poor-quality frames force WAIT.
+- Regression tests cover missing/stale history for each preset.
+- The five-position meter is now gated by the pivot reaction engine's qualified SIGNAL state, rather than MTF alignment alone.
+- Daily/weekly pivot map, pivot arrival, bounce, breakout/retest, optional momentum/volume checks, and complete Entry/TP1/TP2/SL plan are implemented in the live analysis flow.
+- A complete plan is required before a SIGNAL is emitted. If two forward pivot targets are unavailable or TP1 reward/risk is below 1:1, the engine remains WAIT.
+- The pivot calculation currently uses UTC calendar days and Monday-start UTC weeks. Session-specific FX rollover/exchange calendars are not yet integrated.
+- Volume is currently excluded from signal qualification because the provider-reported volume semantics have not been independently validated.
+
+## Updated acceptance criteria
+
+- Exact latest commit passes typecheck, all tests and production build.
+- Android live session confirms fresh history for every selected timeframe in all three presets.
+- Exercise one missing-history and one stale-feed scenario on-device; each must show a named WAIT reason and keep the meter from directional promotion.
+- A valid closed-candle bounce and breakout/retest fixture must both be capable of emitting complete plan objects.
+- Real provider signal occurrence is not required to pass deterministic unit tests, but live candle availability must be observed and reported honestly.
