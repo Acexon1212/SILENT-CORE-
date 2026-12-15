@@ -473,7 +473,7 @@ export default function App() {
     const refreshConfluence = async () => {
       try {
         const entries = await Promise.all(frames.map(async (timeframe) => {
-          const bars = await currentFeed.getBars({
+          const bars = await currentFeed.getClosedBars({
             symbol, exchange: providerForSymbol(symbol), interval: timeframe as CandleInterval,
             countBack: 250, noCache: true,
           });
