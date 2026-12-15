@@ -945,7 +945,11 @@ export default function App() {
 
         {(() => {
           const meterValid = Boolean(analysis?.ready && !analysisError && confluence?.state === 'ALIGNED' &&
-            confluence.rows.length > 0 && confluence.rows.every(row => row.ready));
+            confluence.rows.length > 0 && confluence.rows.every(row => {
+              const seconds = ({ '1m':60, '5m':300, '15m':900, '30m':1800, '1h':3600, '4h':14400, '1d':86400 } as Record<string,number>)[row.timeframe];
+              return row.ready && seconds !== undefined && row.latestAgeSeconds !== null &&
+                row.latestAgeSeconds <= seconds * 3 && !['STALE','MISSING','ERROR','UNASSESSED'].includes(String(row.providerQuality).toUpperCase());
+            }));
           const delta = (confluence?.bullishPercent ?? 0) - (confluence?.bearishPercent ?? 0);
           const position = !meterValid ? 'wait' : delta >= 35 ? 'strong-buy' : delta >= 12 ? 'buy' :
             delta <= -35 ? 'strong-sell' : delta <= -12 ? 'sell' : 'neutral';
