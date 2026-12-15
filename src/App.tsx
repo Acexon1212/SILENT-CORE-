@@ -75,6 +75,7 @@ export default function App() {
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [storageInfo, setStorageInfo] = useState<{ usage?: number; quota?: number } | null>(null);
   const [feedState, setFeedState] = useState<FeedState>('CONNECTING');
+  const [feedReady, setFeedReady] = useState(false);
   const [archiveUser, setArchiveUser] = useState<User | null>(null);
   const [archiveState, setArchiveState] = useState<CandleArchiveState>('DISCONNECTED');
   const [archiveMessage, setArchiveMessage] = useState('Sign in to enable private candle archiving.');
@@ -301,7 +302,7 @@ export default function App() {
         if (active) setArchiveMessage(error instanceof Error ? error.message : 'Candle archive sync failed.');
       });
     return () => { active = false; };
-  }, [archiveUser?.id, symbol, interval]);
+  }, [archiveUser?.id, symbol, interval, feedReady]);
 
   useEffect(() => {
     if (!chartHost.current || grid.current) return;
@@ -312,6 +313,7 @@ export default function App() {
       if (bridge) await bridge.publish(events);
     });
     feed.current = marketFeed;
+    setFeedReady(true);
     const workspaceStorage = createIndexedDbWorkspaceStorage(window.indexedDB, 'silent-core-workspaces');
     const workspaces = new WorkspaceRepository(workspaceStorage, 'silent-core');
     // Keep phone layouts to one active chart in both orientations. The shortest
@@ -405,7 +407,7 @@ export default function App() {
       unsubscribeActive(); unsubscribeLayout();
       for (const stops of cellSubscriptions.values()) stops.forEach((stop) => stop());
       cellSubscriptions.clear();
-      desk.destroy(); grid.current = null; feed.current = null;
+      desk.destroy(); grid.current = null; feed.current = null; setFeedReady(false);
       void workspaceStorage.close(); void marketFeed.close();
     };
   }, []);
