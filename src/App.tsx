@@ -15,6 +15,7 @@ import type { BarQualityReport } from './feeds/data-quality.js';
 import { buildAnalysisSnapshot, type AnalysisSnapshot } from './indicators/engine.js';
 import { buildMultiTimeframeConfluence, type MultiTimeframeConfluence } from './analysis/confluence.js';
 import { buildPivotMap } from './analysis/pivot-zones.js';
+import { analyzePivotReaction, type PivotReactionResult } from './analysis/pivot-reaction.js';
 import { rankMarketScanRows, type MarketScanInput, type MarketScanRow } from './analysis/market-scanner.js';
 import { attachPinePlots, type PineChartHost, type PineLineSeries } from './pine/chart-adapter.js';
 import { runEmaCrossoverResearch, type BacktestConfig, type ResearchBacktestResult } from './research/backtest.js';
@@ -89,6 +90,7 @@ export default function App() {
   const [confluenceError, setConfluenceError] = useState<string | null>(null);
   const [pivotMap, setPivotMap] = useState<ReturnType<typeof buildPivotMap> | null>(null);
   const [pivotMapError, setPivotMapError] = useState<string | null>(null);
+  const [pivotSignal, setPivotSignal] = useState<PivotReactionResult | null>(null);
   const [timeframePreset, setTimeframePreset] = useState<'classic'|'fast'|'slow'>('classic');
   const [fastContextTimeframe, setFastContextTimeframe] = useState<'1h'|'15m'>('1h');
   const [fastExecutionTimeframe, setFastExecutionTimeframe] = useState<'5m'|'1m'>('5m');
@@ -554,6 +556,53 @@ export default function App() {
   }, [symbol, feedReady]);
 
   useEffect(() => {
+    if (!symbol || !feed.current || !confluence || !pivotMap?.ready) {
+      setPivotSignal(null);
+      return;
+    }
+    let alive = true;
+    const currentFeed = feed.current;
+    const executionTimeframe = presetConfig.frames.at(-1) as CandleInterval;
+    const intervalSeconds: Record<string,number> = {'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400};
+    const refreshSignal = async () => {
+      try {
+        if (confluence.state !== 'ALIGNED') {
+          setPivotSignal({state:'WAIT',stage:'BIAS',direction:'neutral',reason:'Higher-timeframe context and setup frames are not aligned.',setup:null,plan:null});
+          return;
+        }
+        const bars = await currentFeed.getClosedBars({
+          symbol, exchange: providerForSymbol(symbol), interval:executionTimeframe,
+          countBack:250,noCache:true,
+        });
+        if (!alive) return;
+        const quality = currentFeed.getDataQuality(symbol,executionTimeframe);
+        const qualityReady = quality?.quality === 'GOOD' && quality.gaps === 0 && quality.rejected === 0 && quality.duplicates === 0;
+        if (!qualityReady || bars.length < 30 || !bars.every((bar)=>(bar as {isClosed?:boolean}).isClosed===true)) {
+          setPivotSignal({state:'WAIT',stage:'DATA_QUALITY',direction:'neutral',reason:`Execution candle quality is not verified (quality ${quality?.quality ?? 'UNASSESSED'}, ${bars.length}/30 closed bars).`,setup:null,plan:null});
+          return;
+        }
+        const snapshot = buildAnalysisSnapshot(bars);
+        const technical = snapshot.technical as {rsi14?:number;macdHistogram?:number}|undefined;
+        const levels = pivotMap.levels.map((level)=>({price:level.price,period:level.period,name:level.name}));
+        const result = analyzePivotReaction({
+          bars:bars as Array<{time:number;open:number;high:number;low:number;close:number;volume?:number;isClosed?:boolean}>,
+          levels,asOf:Date.now()/1000,contextDirection:confluence.direction,
+          intervalSeconds:intervalSeconds[executionTimeframe] ?? 300,
+          volumeReliable:false,
+          technical:technical ? {rsi14:technical.rsi14,macdHistogram:technical.macdHistogram} : undefined,
+        });
+        if (alive) setPivotSignal(result);
+      } catch(error) {
+        if (alive) setPivotSignal({state:'WAIT',stage:'DATA_ERROR',direction:'neutral',reason:error instanceof Error?error.message:'Execution timeframe data unavailable.',setup:null,plan:null});
+      }
+    };
+    setPivotSignal(null);
+    void refreshSignal();
+    const timer=window.setInterval(()=>{void refreshSignal();},10_000);
+    return ()=>{alive=false;window.clearInterval(timer);};
+  },[symbol,confluence,pivotMap,presetConfig]);
+
+  useEffect(() => {
     if (!symbol || !feed.current) return;
     const controller = new AbortController();
     let alive = true;
@@ -855,10 +904,10 @@ export default function App() {
           </div>}
           <div className="preset-flow"><strong>{presetConfig.name}</strong><span>{presetConfig.roles.join('  →  ')}</span></div>
         </div>
-        <div className={`direction-meter ${confluence?.state === 'ALIGNED' ? (confluence.direction === 'bullish' ? (confluence.bullishPercent >= 85 ? 'meter-reading-strong-buy' : 'meter-reading-buy') : (confluence.bearishPercent >= 85 ? 'meter-reading-strong-sell' : 'meter-reading-sell')) : 'meter-wait'}`} role="img" aria-label={confluence?.state === 'ALIGNED' ? `Directional evidence: ${confluence.direction}` : 'Directional meter unavailable; waiting for verified alignment'}>
+        <div className={`direction-meter ${pivotSignal?.state === 'SIGNAL' ? (pivotSignal.direction === 'bullish' ? (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.volume?.confirmed ? 'meter-reading-strong-buy' : 'meter-reading-buy') : (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.volume?.confirmed ? 'meter-reading-strong-sell' : 'meter-reading-sell')) : 'meter-wait'}`} role="img" aria-label={pivotSignal?.state === 'SIGNAL' ? `Qualified pivot signal: ${pivotSignal.direction}` : 'No qualified pivot signal; waiting for closed-candle confirmation'}>
           <div className="direction-meter-track" aria-hidden="true"><span className="meter-zone meter-strong-sell"></span><span className="meter-zone meter-sell"></span><span className="meter-zone meter-neutral"></span><span className="meter-zone meter-buy"></span><span className="meter-zone meter-strong-buy"></span><span className="meter-needle"></span></div>
           <div className="direction-meter-labels"><span>STRONG SELL</span><span>SELL</span><span>NEUTRAL</span><span>BUY</span><span>STRONG BUY</span></div>
-          <div className="direction-meter-state"><strong>{confluence?.state === 'ALIGNED' ? (confluence.direction === 'bullish' ? (confluence.bullishPercent >= 85 ? 'STRONG BUY' : 'BUY') : (confluence.bearishPercent >= 85 ? 'STRONG SELL' : 'SELL')) : 'WAIT / UNASSESSED'}</strong><span>{confluence?.state === 'ALIGNED' ? 'Confirmed evidence alignment · not a probability' : 'No directional promotion while data is incomplete or conflicting'}</span></div>
+          <div className="direction-meter-state"><strong>{pivotSignal?.state === 'SIGNAL' ? (pivotSignal.direction === 'bullish' ? (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.volume?.confirmed ? 'STRONG BUY' : 'BUY') : (pivotSignal.plan && pivotSignal.plan.riskReward1 >= 1.5 && pivotSignal.volume?.confirmed ? 'STRONG SELL' : 'SELL')) : 'WAIT / UNASSESSED'}</strong><span>{pivotSignal?.state === 'SIGNAL' ? 'Pivot reaction confirmed · plan levels below' : pivotSignal?.reason ?? 'Waiting for provider candles and pivot confirmation.'}</span></div>
         </div>
         <p className="confluence-reason">{confluenceError ? `History error: ${confluenceError}` : confluence?.reason ?? 'Loading selected preset provider candles…'}</p>
         {confluence && <div className="confluence-frames">
@@ -885,6 +934,20 @@ export default function App() {
               {pivotMap.zones.length ? pivotMap.zones.map((zone,index)=><span key={index}>{zone.levels.map((level)=>level.period+' '+level.name).join(' + ')} · {formatMetric(zone.low)}–{formatMetric(zone.high)}</span>) : <span>No overlap within the configured 0.05% tolerance.</span>}
             </div>
           </>}
+          <div className="pivot-trade-plan">
+            <div className="section-heading"><div><strong>PIVOT REACTION / TRADE PLAN</strong><span>{presetConfig.frames.at(-1)?.toUpperCase()} closed-candle execution</span></div><b>{pivotSignal?.state === 'SIGNAL' ? 'SIGNAL' : pivotSignal?.stage ?? 'WAIT'}</b></div>
+            <p className="confluence-reason">{pivotSignal?.reason ?? 'Waiting for aligned context, valid pivot levels and execution candles.'}</p>
+            {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
+            {pivotSignal?.plan && <div className="pivot-plan-grid">
+              <span>ENTRY <b>{formatMetric(pivotSignal.plan.entry)}</b></span>
+              <span>TP1 <b>{formatMetric(pivotSignal.plan.tp1)}</b></span>
+              <span>TP2 <b>{formatMetric(pivotSignal.plan.tp2)}</b></span>
+              <span>STOP LOSS <b>{formatMetric(pivotSignal.plan.sl)}</b></span>
+              <span>R:R TO TP1 <b>{formatMetric(pivotSignal.plan.riskReward1,2)}:1</b></span>
+            </div>}
+            {pivotSignal?.volume && <p className="analysis-footnote">Volume: {pivotSignal.volume.reason} Momentum: {pivotSignal.momentum?.reason ?? 'Not assessed.'}</p>}
+            <p className="analysis-footnote">Signal levels are analytical proposals from closed candles and confirmed pivot prices. They are not orders. Position sizing and the existing risk policy must be applied separately.</p>
+          </div>
           <p className="analysis-footnote">Pivots are calculated from prior completed UTC periods. Verify that UTC boundaries match the instrument's trading session. Daily levels map intraday support/resistance; weekly levels provide broader context. This map does not confirm a bounce, breakout, retest, or trade entry.</p>
         </section>
 
