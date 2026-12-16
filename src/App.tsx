@@ -103,9 +103,23 @@ export default function App() {
   const [slowContextTimeframe, setSlowContextTimeframe] = useState<'1d'|'4h'>('4h');
   const [slowSetupTimeframe, setSlowSetupTimeframe] = useState<'30m'|'15m'>('15m');
   const presetConfig = useMemo(() => {
-    if (timeframePreset === 'classic') return { name: 'Classic intraday', frames: ['1h','15m','5m'], context: ['1h'], confirmation: ['15m','5m'], roles: ['1H trend direction','15M structure','5M execution'] };
-    if (timeframePreset === 'fast') return { name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe], context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe], roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`] };
-    return { name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe], context: [slowContextTimeframe], confirmation: [slowSetupTimeframe], roles: [`${slowContextTimeframe.toUpperCase()} key zones`,`${slowSetupTimeframe.toUpperCase()} setup`] };
+    if (timeframePreset === 'classic') return {
+      name: 'Classic intraday', frames: ['1h','15m','5m'], context: ['1h'],
+      confirmation: ['15m','5m'], roles: ['1H trend direction','15M structure','5M execution'],
+      pivotTimeframe: '15m',
+    };
+    if (timeframePreset === 'fast') return {
+      name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe],
+      context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe],
+      roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`],
+      pivotTimeframe: '15m',
+    };
+    return {
+      name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe],
+      context: [slowContextTimeframe], confirmation: [slowSetupTimeframe],
+      roles: [`${slowContextTimeframe.toUpperCase()} key zones`,`${slowSetupTimeframe.toUpperCase()} setup`],
+      pivotTimeframe: '4h',
+    };
   }, [timeframePreset,fastContextTimeframe,fastExecutionTimeframe,slowContextTimeframe,slowSetupTimeframe]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -576,36 +590,65 @@ export default function App() {
       setPivotMap(null);
       setPivotMapError(null);
       try {
-        const bars = await currentFeed.getClosedBars({
-          symbol, exchange: providerForSymbol(symbol), interval: '1d',
-          countBack: 90, noCache: true,
-        });
+        const [dailyResult, operativeBars] = await Promise.all([
+          currentFeed.getClosedBars({
+            symbol, exchange: providerForSymbol(symbol), interval: '1d',
+            countBack: 90, noCache: true,
+          }).catch(() => []),
+          currentFeed.getClosedBars({
+            symbol, exchange: providerForSymbol(symbol), interval: presetConfig.pivotTimeframe as CandleInterval,
+            countBack: 250, noCache: true,
+          }),
+        ]);
         if (!alive) return;
-        const quality = currentFeed.getDataQuality(symbol,'1d');
-        if (quality?.quality !== 'GOOD' || quality.gaps !== 0 || quality.rejected !== 0 || quality.duplicates !== 0) {
-          throw new Error(`Daily pivot source quality is ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'}, rejected ${quality?.rejected ?? 'unknown'}, duplicates ${quality?.duplicates ?? 'unknown'}).`);
+        const operativeQuality = currentFeed.getDataQuality(symbol, presetConfig.pivotTimeframe as CandleInterval);
+        if (operativeQuality?.quality !== 'GOOD' || operativeQuality.gaps !== 0 ||
+            operativeQuality.rejected !== 0 || operativeQuality.duplicates !== 0) {
+          throw new Error(`Operative ${presetConfig.pivotTimeframe} pivot source quality is ${operativeQuality?.quality ?? 'UNASSESSED'} (gaps ${operativeQuality?.gaps ?? 'unknown'}, rejected ${operativeQuality?.rejected ?? 'unknown'}, duplicates ${operativeQuality?.duplicates ?? 'unknown'}).`);
         }
-        if (bars.length < 15) throw new Error(`Only ${bars.length}/15 closed daily candles are available; daily and weekly pivots need prior completed periods.`);
-        const asOf=Date.now()/1000;
-        const latestDailyAge=asOf-(bars.at(-1)?.time ?? 0);
-        if(latestDailyAge>4*86400||latestDailyAge < -60) throw new Error('Latest closed daily pivot source candle is stale or future-dated.');
-        const result = buildPivotMap(bars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>, asOf, {
-          currentPrice: bars.at(-1)?.close,
-          minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
-        });
+        if (operativeBars.length < 15 || !operativeBars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true)) {
+          throw new Error(`Only ${operativeBars.length}/15 verified closed ${presetConfig.pivotTimeframe} candles are available for the operative pivot map.`);
+        }
+        const asOf = Date.now() / 1000;
+        const secondsByTimeframe: Record<string, number> = {
+          '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,
+        };
+        const operativeAge = asOf - (operativeBars.at(-1)?.time ?? 0);
+        if (operativeAge > (secondsByTimeframe[presetConfig.pivotTimeframe] ?? 900) * 4 || operativeAge < -60) {
+          throw new Error(`Latest closed ${presetConfig.pivotTimeframe} pivot candle is stale or future-dated.`);
+        }
+        let trustedDailyBars: typeof dailyResult = [];
+        const dailyQuality = currentFeed.getDataQuality(symbol, '1d');
+        const dailyAge = asOf - (dailyResult.at(-1)?.time ?? 0);
+        const dailyTrusted = dailyQuality?.quality === 'GOOD' && dailyQuality.gaps === 0 &&
+          dailyQuality.rejected === 0 && dailyQuality.duplicates === 0 &&
+          dailyResult.length >= 15 && dailyAge <= 4 * 86400 && dailyAge >= -60 &&
+          dailyResult.every((bar) => (bar as {isClosed?:boolean}).isClosed === true);
+        if (dailyTrusted) trustedDailyBars = dailyResult;
+        const result = buildPivotMap(
+          trustedDailyBars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
+          asOf,
+          {
+            intradayBars: operativeBars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
+            intradayTimeframe: presetConfig.pivotTimeframe,
+            currentPrice: operativeBars.at(-1)?.close,
+            minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
+          },
+        );
         if (!alive) return;
         setPivotMap(result);
-        if (!result.ready) setPivotMapError(result.reason ?? 'Daily / weekly pivot periods are not yet available.');
+        if (result.reason) setPivotMapError(result.reason);
+        else if (!result.ready) setPivotMapError('Style-matched pivot source is not ready.');
       } catch (error) {
         if (!alive) return;
         setPivotMap(null);
-        setPivotMapError(error instanceof Error ? error.message : 'Daily / weekly pivot history unavailable.');
+        setPivotMapError(error instanceof Error ? error.message : 'Style-matched pivot history unavailable.');
       }
     };
     void refreshPivotMap();
     const timer = window.setInterval(() => { void refreshPivotMap(); }, 60_000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [symbol, feedReady]);
+  }, [symbol, feedReady, presetConfig]);
 
   useEffect(() => {
     if (!symbol || !feed.current || !confluence || !pivotMap?.ready) {
@@ -635,11 +678,16 @@ export default function App() {
         }
         const snapshot = buildAnalysisSnapshot(bars);
         const technical = snapshot.technical as {rsi14?:number;macdHistogram?:number}|undefined;
-        const levels = pivotMap.levels.map((level)=>({price:level.price,period:level.period,name:level.name}));
+        const levels = pivotMap.levels.map((level)=>({
+          price:level.price,period:level.period,name:level.name,
+          family:level.family,sourceTimeframe:level.sourceTimeframe,
+        }));
         const result = analyzePivotReaction({
           bars:bars as Array<{time:number;open:number;high:number;low:number;close:number;volume?:number;isClosed?:boolean}>,
           levels,asOf:Date.now()/1000,contextDirection:confluence.direction,
           intervalSeconds:intervalSeconds[executionTimeframe] ?? 300,
+          primaryPeriod:pivotMap.primaryPeriod ?? undefined,
+          minimumPivotScore:55,
           volumeReliable:false,
           technical:technical ? {rsi14:technical.rsi14,macdHistogram:technical.macdHistogram} : undefined,
         });
