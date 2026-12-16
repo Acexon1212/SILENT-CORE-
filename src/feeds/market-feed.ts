@@ -54,7 +54,11 @@ export class MultiProviderFeed implements DataFeed {
     this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
     this.onQuality?.(request.symbol, request.interval, result.report);
     const bars = result.bars.filter((bar) => bar.isClosed === true);
-    await this.publishClosedBars(request.symbol, request.interval, bars as BiQuoteBar[], true);
+    // Analysis must not wait for the optional private archive. The scanner's
+    // history AbortSignal covers provider retrieval only; coupling Supabase
+    // persistence to this promise can make a successful OHLC response appear
+    // to have timed out. Archive writes remain best-effort and idempotent.
+    void this.publishClosedBars(request.symbol, request.interval, bars as BiQuoteBar[]);
     return bars;
   }
 
