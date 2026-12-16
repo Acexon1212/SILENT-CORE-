@@ -123,7 +123,9 @@ export default function App() {
     };
   }, [timeframePreset,fastContextTimeframe,fastExecutionTimeframe,slowContextTimeframe,slowSetupTimeframe]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const [installHelp, setInstallHelp] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'patterns' | 'pine' | 'research'>(() => new URLSearchParams(window.location.search).get('module') === 'patterns' ? 'patterns' : 'terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [pivotDisplayPeriod, setPivotDisplayPeriod] = useState('OPERATIVE');
@@ -956,8 +958,14 @@ export default function App() {
     return outcomes;
   }, [archiveUser?.id]);
   async function install() {
-    if (!installPrompt) return;
-    await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
+    if (!installPrompt) { setInstallHelp((visible) => !visible); return; }
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
+  async function applyAppUpdate() {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
   }
 
   liveReportRef.current = confluence && pivotMap?.ready && pivotSignal ? {
@@ -1012,8 +1020,10 @@ export default function App() {
     <header className="topbar">
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
       <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
-        {installPrompt && <button className="install-button" onClick={install}>INSTALL APP</button>}
-        {installed && <span className="installed-label">INSTALLED</span>}
+        {!installed && <button className="install-button" onClick={() => void install()}>{installPrompt ? 'INSTALL APP' : 'HOW TO INSTALL'}</button>}
+        {updateReady && <button className="install-button update-button" onClick={() => void applyAppUpdate()}>UPDATE APP</button>}
+        {installed && <span className="installed-label">APP INSTALLED</span>}
+        {installHelp && !installed && <div className="pwa-install-help" role="status"><strong>Install SILENT CORE</strong><span>Android Chrome: open the browser menu ⋮ and choose Install app or Add to Home screen.</span><span>Desktop Chrome / Edge: use the install icon in the address bar or the browser menu.</span><span>iPhone Safari: Share → Add to Home Screen.</span><small>The installed shell can open offline; live quotes and analysis still require an internet connection.</small><button onClick={() => setInstallHelp(false)}>CLOSE</button></div>}
         <AccountPanel
           client={supabaseClient}
           archiveState={archiveState}
@@ -1398,7 +1408,7 @@ export default function App() {
       <h2 className="subheading">Open-source projects under review</h2>
       <ul className="research-links"><li><a href="https://github.com/freqtrade/freqtrade" target="_blank" rel="noreferrer">Freqtrade + FreqAI</a> — adaptive supervised ML and dry-run framework.</li><li><a href="https://github.com/AI4Finance-Foundation/FinRL" target="_blank" rel="noreferrer">FinRL</a> — reinforcement-learning research framework.</li><li><a href="https://github.com/hummingbot/hummingbot" target="_blank" rel="noreferrer">Hummingbot</a> — modular crypto connectors and market-making framework; not our first choice for signal research.</li><li><a href="https://github.com/ccxt/ccxt" target="_blank" rel="noreferrer">CCXT</a> — exchange connector library, not a free market-data provider itself.</li><li><a href="https://github.com/ErcinDedeoglu/crypto-market-data" target="_blank" rel="noreferrer">Crypto Market Data</a> — attribution-required datasets, availability not guaranteed.</li></ul>
     </section>}
-    <footer><span>SILENT CORE FOUNDATION 0.4.0</span><span>PUBLIC DATA MAY BE INDICATIVE OR DELAYED · VERIFY BEFORE USE</span></footer>
+    <footer><span>SILENT CORE FOUNDATION 0.4.1</span><span>PUBLIC DATA MAY BE INDICATIVE OR DELAYED · VERIFY BEFORE USE</span></footer>
   </main>;
 }
 
