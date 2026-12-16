@@ -1,14 +1,17 @@
 {
   "id": "./",
-  "name": "SILENT CORE",
+  "name": "SILENT CORE — Market Analysis",
   "short_name": "SILENT CORE",
-  "description": "Independent read-only market analysis terminal",
+  "description": "Read-only multi-market analysis, signal intelligence and research terminal.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#090d13",
-  "theme_color": "#090d13",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#070d15",
+  "theme_color": "#070d15",
   "orientation": "any",
+  "categories": ["finance", "utilities"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any maskable" },
     { "src": "icons/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable" }
