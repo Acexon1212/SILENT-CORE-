@@ -297,6 +297,12 @@ export default function App() {
     const updateHandler = () => setUpdateReady(true);
     window.addEventListener('appinstalled', installedHandler);
     window.addEventListener('silent-core-update-ready', updateHandler);
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.ready.then(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration?.waiting && navigator.serviceWorker.controller) setUpdateReady(true);
+      }).catch(() => undefined);
+    }
     return () => {
       window.removeEventListener('beforeinstallprompt', handler);
       window.removeEventListener('appinstalled', installedHandler);
