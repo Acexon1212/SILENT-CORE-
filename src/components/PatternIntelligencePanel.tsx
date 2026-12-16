@@ -28,7 +28,7 @@ type JournalEntry = {
   status: JournalStatus;
 };
 type PivotSignalLike = {
-  state?: string; direction?: string; stage?: string;
+  state?: string; direction?: string; stage?: string; reason?: string;
   setup?: { type?: string; triggerTime?: number } | null;
   plan?: { entry?: number; tp1?: number; tp2?: number; sl?: number } | null;
 };
