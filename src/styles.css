@@ -491,3 +491,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .app-shell.analysis-active .pattern-desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .app-shell.analysis-active .pattern-desk-panel{padding:11px}
 }
+
+.pattern-market-table .pattern-frame-summary{
+  display:block;max-width:230px;margin-top:5px;color:#7f96ab;
+  font-size:7px;line-height:1.45;white-space:normal
+}
