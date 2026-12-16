@@ -1126,7 +1126,7 @@ export default function App() {
         </div>}
         <p className="analysis-footnote">Evidence agreement is not win probability. WAIT is intentional when history is incomplete, timeframes conflict, or confirmation is missing. This panel does not generate orders or replace human risk assessment.</p>
         <section className="pivot-map-panel">
-          <div className="section-heading"><div><strong>DAILY + WEEKLY PIVOT MAP</strong><span>Higher-period battlegrounds · lower-timeframe reaction required</span></div><b>{pivotMap?.ready ? 'MAP READY' : 'WAIT / DATA'}</b></div>
+          <div className="section-heading"><div><strong>MULTI-PERIOD PIVOT MAP</strong><span>Operative trading-style levels · other intraday periods · daily/weekly context</span></div><b>{pivotMap?.ready ? 'MAP READY' : 'WAIT / DATA'}</b></div>
           {pivotMapError && <p className="analysis-warning">{pivotMapError}</p>}
           {pivotMap?.ready && <>
             <p className="confluence-reason">Reference bias: {(pivotMap.bias ?? 'UNASSESSED').replaceAll('_',' ')} · operative source: {pivotMap.primaryPeriod ?? 'NOT SET'} · {pivotMap.convention}</p>
