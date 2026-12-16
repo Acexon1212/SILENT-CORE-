@@ -67,13 +67,13 @@ export function PatternIntelligencePanel({
   const [scanUpdatedAt, setScanUpdatedAt] = useState<number | null>(null);
   const [selectedPivotPeriod, setSelectedPivotPeriod] = useState('OPERATIVE');
   const [journal, setJournal] = useState<JournalEntry[]>([]);
-  const [journalLoaded, setJournalLoaded] = useState(false);
+  const [loadedJournalKey, setLoadedJournalKey] = useState<string | null>(null);
   const [journalFilter, setJournalFilter] = useState<'OPEN' | 'MISSED' | 'TAKEN' | 'ALL'>('OPEN');
 
   const journalKey = 'silent-core-signal-journal:' + (userId || 'device');
 
   useEffect(() => {
-    setJournalLoaded(false);
+    setLoadedJournalKey(null);
     try {
       const stored = window.localStorage.getItem(journalKey);
       const parsed = stored ? JSON.parse(stored) : [];
@@ -85,17 +85,17 @@ export function PatternIntelligencePanel({
     } catch {
       setJournal([]);
     }
-    setJournalLoaded(true);
+    setLoadedJournalKey(journalKey);
   }, [journalKey]);
 
   useEffect(() => {
-    if (!journalLoaded) return;
+    if (loadedJournalKey !== journalKey) return;
     try { window.localStorage.setItem(journalKey, JSON.stringify(journal.slice(0, 100))); }
     catch { /* The on-screen journal still works for this session if storage is unavailable. */ }
-  }, [journal, journalKey, journalLoaded]);
+  }, [journal, journalKey, loadedJournalKey]);
 
   useEffect(() => {
-    if (!journalLoaded) return;
+    if (loadedJournalKey !== journalKey) return;
     const signal = pivotSignal as PivotSignalLike | null;
     const plan = signal?.plan;
     const triggerAt = signal?.setup?.triggerTime;
@@ -112,7 +112,7 @@ export function PatternIntelligencePanel({
       };
       return [event, ...current].slice(0, 100);
     });
-  }, [pivotSignal, symbol, executionTimeframe, userId, journalLoaded]);
+  }, [pivotSignal, symbol, executionTimeframe, userId, loadedJournalKey, journalKey]);
 
   const runScan = useCallback(async () => {
     if (!userId) {
@@ -232,7 +232,7 @@ export function PatternIntelligencePanel({
           </div>
           <p className="pattern-desk-copy">{activeResult?.pattern_signal?.reason || activeScanError ||
             'The pattern engine is waiting for a scan from your authenticated Core archive.'}</p>
-          <p className="pattern-disclaimer">Detector hits and provisional plans are not strategy-validated trade signals. The current API has no registered out-of-sample strategy backtest records, so this panel will not label a detector hit as a validated BUY or SELL.</p>
+          <p className="pattern-disclaimer">A detector hit is not sufficient to qualify a BUY or SELL. A pattern family must pass the cost-aware out-of-sample strategy backtest gate before it can be called validated; detections and candidate levels remain provisional until then.</p>
         </article>
       </div>
 
