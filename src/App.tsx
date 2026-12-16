@@ -126,6 +126,7 @@ export default function App() {
   const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
   const [installHelp, setInstallHelp] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
+  const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'current'>('idle');
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'patterns' | 'pine' | 'research'>(() => new URLSearchParams(window.location.search).get('module') === 'patterns' ? 'patterns' : 'terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [pivotDisplayPeriod, setPivotDisplayPeriod] = useState('OPERATIVE');
@@ -973,8 +974,46 @@ export default function App() {
     setInstallPrompt(null);
   }
   async function applyAppUpdate() {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    if (!('serviceWorker' in navigator)) {
+      window.location.reload();
+      return;
+    }
+    setUpdateCheck('checking');
+    try {
+      const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
+      if (!registration) {
+        await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
+          scope: import.meta.env.BASE_URL,
+          updateViaCache: 'none',
+        });
+        window.location.reload();
+        return;
+      }
+      const activateWaiting = () => {
+        if (registration.waiting) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          setUpdateReady(false);
+          return true;
+        }
+        return false;
+      };
+      if (activateWaiting()) return;
+      registration.addEventListener('updatefound', () => {
+        const installing = registration.installing;
+        installing?.addEventListener('statechange', () => {
+          if (installing.state === 'installed') {
+            if (activateWaiting()) return;
+            setUpdateCheck('current');
+          }
+        });
+      }, { once: true });
+      await registration.update();
+      if (activateWaiting()) return;
+      if (!registration.installing) setUpdateCheck('current');
+    } catch (error) {
+      console.error('SILENT CORE update check failed', error);
+      setUpdateCheck('current');
+    }
   }
 
   liveReportRef.current = confluence && pivotMap?.ready && pivotSignal ? {
@@ -1030,7 +1069,7 @@ export default function App() {
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
       <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
         {!installed && <button className="install-button" onClick={() => void install()}>{installPrompt ? 'INSTALL APP' : 'HOW TO INSTALL'}</button>}
-        {updateReady && <button className="install-button update-button" onClick={() => void applyAppUpdate()}>UPDATE APP</button>}
+        <button className="install-button update-button" onClick={() => void applyAppUpdate()} disabled={updateCheck === 'checking'}>{updateReady ? 'UPDATE APP' : updateCheck === 'checking' ? 'CHECKING…' : updateCheck === 'current' ? 'CHECK AGAIN' : 'CHECK FOR UPDATE'}</button>
         {installed && <span className="installed-label">APP INSTALLED</span>}
         {installHelp && !installed && <div className="pwa-install-help" role="status"><strong>Install SILENT CORE</strong><span>Android Chrome: open the browser menu ⋮ and choose Install app or Add to Home screen.</span><span>Desktop Chrome / Edge: use the install icon in the address bar or the browser menu.</span><span>iPhone Safari: Share → Add to Home Screen.</span><small>The installed shell can open offline; live quotes and analysis still require an internet connection.</small><button onClick={() => setInstallHelp(false)}>CLOSE</button></div>}
         <AccountPanel
