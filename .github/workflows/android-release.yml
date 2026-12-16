@@ -10,7 +10,7 @@ on:
       release_name:
         description: "Release title"
         required: true
-        default: "SILENT-CORE Android 0.4.1"
+        default: "SILENT-CORE Android release"
         type: string
 
 permissions:
