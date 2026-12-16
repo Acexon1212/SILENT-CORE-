@@ -1173,7 +1173,9 @@ export default function App() {
         <div className="readout-heading"><div><span className="eyebrow">CALCULATED FROM PROVIDER OHLCV</span><h3>Live analysis snapshot</h3></div><span className="readout-status">{analysis ? (analysis.ready ? 'READY' : 'WARMING UP') : 'LOADING'}</span></div>
 
         {(() => {
-          const meterValid = Boolean(analysis?.ready && !analysisError && confluence?.state === 'ALIGNED' &&
+          // Directional evidence and trade qualification are separate outputs.
+          // A valid bearish/bullish bias must remain visible even when a setup is WAIT.
+          const meterValid = Boolean(analysis?.ready && !analysisError && confluence &&
             confluence.rows.length > 0 && confluence.rows.every(row => {
               const seconds = ({ '1m':60, '5m':300, '15m':900, '30m':1800, '1h':3600, '4h':14400, '1d':86400 } as Record<string,number>)[row.timeframe];
               return row.ready && seconds !== undefined && typeof row.latestAgeSeconds === 'number' &&
@@ -1182,12 +1184,17 @@ export default function App() {
           const delta = (confluence?.bullishPercent ?? 0) - (confluence?.bearishPercent ?? 0);
           const position = !meterValid ? 'wait' : delta >= 35 ? 'strong-buy' : delta >= 12 ? 'buy' :
             delta <= -35 ? 'strong-sell' : delta <= -12 ? 'sell' : 'neutral';
-          const labels = { 'strong-sell':'STRONG SELL', sell:'SELL', neutral:'NEUTRAL', buy:'BUY', 'strong-buy':'STRONG BUY', wait:'WAIT / UNASSESSED' };
-          const reason = !meterValid ? (confluence?.reason ?? analysisError ?? 'Waiting for fresh, complete and non-conflicting provider evidence.') :
-            position === 'neutral' ? 'Fresh multi-timeframe evidence is balanced.' :
-            'Evidence-weighted direction from confirmed closed-candle analysis.';
+          const labels = { 'strong-sell':'STRONG SELL BIAS', sell:'SELL BIAS', neutral:'NEUTRAL', buy:'BUY BIAS', 'strong-buy':'STRONG BUY BIAS', wait:'WAIT / UNASSESSED' };
+          const conflictDetails = confluence?.rows.flatMap(row => row.conflicts.map(detail => `${row.timeframe.toUpperCase()}: ${detail}`)) ?? [];
+          const evidencePercent = delta < 0 ? confluence?.bearishPercent ?? 0 : confluence?.bullishPercent ?? 0;
+          const reason = !meterValid ? (confluence?.reason ?? analysisError ?? 'Waiting for fresh, complete provider evidence.') :
+            confluence?.state !== 'ALIGNED'
+              ? `${delta < 0 ? 'Bearish' : delta > 0 ? 'Bullish' : 'Neutral'} evidence leads (${evidencePercent}% weighted agreement), but trade qualification remains WAIT: ${confluence?.reason ?? 'setup conditions are incomplete'}${conflictDetails.length ? ` Details: ${conflictDetails.join('; ')}` : ''}`
+              : position === 'neutral' ? 'Fresh multi-timeframe evidence is balanced.' :
+              'Evidence-weighted direction from confirmed closed-candle analysis. Trade qualification is separately reviewed below.';
+          const meterStatus = !meterValid ? 'WAIT' : confluence?.state === 'ALIGNED' ? 'EVIDENCE VALID' : 'BIAS ONLY · SETUP WAIT';
           return <div className={`direction-meter meter-reading-${position}`} role="img" aria-label={labels[position]}>
-            <div className="readout-heading"><div><span className="eyebrow">FIVE-POSITION SHAKY METER</span><h3>Directional evidence</h3></div><span className="readout-status">{meterValid ? 'EVIDENCE VALID' : 'WAIT'}</span></div>
+            <div className="readout-heading"><div><span className="eyebrow">FIVE-POSITION SHAKY METER</span><h3>Directional evidence</h3></div><span className="readout-status">{meterStatus}</span></div>
             <div className="direction-meter-track" aria-hidden="true"><span className="meter-zone meter-strong-sell"></span><span className="meter-zone meter-sell"></span><span className="meter-zone meter-neutral"></span><span className="meter-zone meter-buy"></span><span className="meter-zone meter-strong-buy"></span><span className="meter-needle"></span></div>
             <div className="direction-meter-labels"><span>STRONG SELL</span><span>SELL</span><span>NEUTRAL</span><span>BUY</span><span>STRONG BUY</span></div>
             <div className="direction-meter-state"><strong>{labels[position]}</strong><span>{reason}</span></div>
