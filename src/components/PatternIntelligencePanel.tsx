@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CandleInterval } from '../feeds/biquote';
 
 const PATTERN_API_URL = 'https://silent-pattern-ai-api.onrender.com';
 const PIVOT_FAMILIES = ['CLASSIC', 'FIBONACCI', 'CAMARILLA', 'WOODIE', 'DEMARK'];
@@ -41,6 +42,7 @@ type Props = {
   tradingStyle: TradingStyle;
   executionTimeframe: string;
   pivotSignal: unknown;
+  prepareHistory: (symbol: string, frames: readonly CandleInterval[]) => Promise<unknown>;
   active: boolean;
   onSelectSymbol: (symbol: string) => void;
 };
@@ -58,7 +60,7 @@ function entryValues(value: unknown): value is number {
 }
 
 export function PatternIntelligencePanel({
-  client, userId, symbol, symbols, tradingStyle, executionTimeframe, pivotSignal, active, onSelectSymbol,
+  client, userId, symbol, symbols, tradingStyle, executionTimeframe, pivotSignal, prepareHistory, active, onSelectSymbol,
 }: Props) {
   const [scanRows, setScanRows] = useState<ScanRow[]>([]);
   const [scanBusy, setScanBusy] = useState(false);
@@ -132,12 +134,19 @@ export function PatternIntelligencePanel({
       if (!universe.length) throw new Error('Choose at least one market in the SILENT CORE market scanner.');
       const timeframe = tradingStyle === 'FAST_SCALPING' ? '1m'
         : tradingStyle === 'SLOWER_INTRADAY' ? '30m' : '5m';
+      const archiveFrames: CandleInterval[] = tradingStyle === 'FAST_SCALPING'
+        ? ['15m', '5m', '1m', '1d']
+        : tradingStyle === 'SLOWER_INTRADAY'
+          ? ['1d', '4h', '30m']
+          : ['1h', '15m', '5m', '1d'];
       const allRows: ScanRow[] = [];
       for (let index = 0; index < universe.length; index += 2) {
         const batch = universe.slice(index, index + 2);
         setScanProgress('Scanning ' + Math.min(index + batch.length, universe.length) + ' of ' + universe.length + ' markets…');
         const batchRows = await Promise.all(batch.map(async (market): Promise<ScanRow> => {
           try {
+            setScanProgress('Refreshing ' + market + ' closed candles and scanning…');
+            const archive = await prepareHistory(market, archiveFrames);
             const response = await fetch(PATTERN_API_URL + '/v1/scan', {
               method: 'POST',
               headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -145,7 +154,15 @@ export function PatternIntelligencePanel({
             });
             const body = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(body.detail || ('Pattern service returned HTTP ' + response.status + '.'));
-            return { symbol: market, result: body as ScanResult, error: null };
+            const responseResult = body as ScanResult;
+            if (Array.isArray(archive) && archive.length) {
+              const counts = archive as Array<{ timeframe: string; candles: number }>;
+              responseResult.reasons = [
+                ...(responseResult.reasons ?? []),
+                'Core archive prepared: ' + counts.map((item) => item.timeframe.toUpperCase() + ' ' + item.candles).join(' · ') + ' closed candles.',
+              ];
+            }
+            return { symbol: market, result: responseResult, error: null };
           } catch (error) {
             return { symbol: market, result: null, error: error instanceof Error ? error.message : 'Pattern scan failed.' };
           }
@@ -161,7 +178,7 @@ export function PatternIntelligencePanel({
     } finally {
       setScanBusy(false);
     }
-  }, [client, userId, symbol, symbols, tradingStyle]);
+  }, [client, userId, symbol, symbols, tradingStyle, prepareHistory]);
 
   useEffect(() => {
     if (active && userId) void runScan();
