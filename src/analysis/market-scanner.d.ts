@@ -10,6 +10,8 @@ export type MarketScanRow = MarketScanInput & {
   state: 'ALIGNED' | 'WAIT';
   direction: ConfluenceDirection;
   evidencePercent: number | null;
+  evidenceLabel: string;
+  reason: string;
   timeframes: TimeframeConfluence[];
   provider: string;
 };
