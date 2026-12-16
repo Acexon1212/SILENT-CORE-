@@ -34,7 +34,7 @@ test('no pivot arrival reports waiting for arrival',()=>{
 
 test('closed rejection at a pivot support can produce a complete long plan',()=>{
  const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
- closes[29]=100.5; opens[29]=100.4; lows[29]=99.75; highs[29]=100.6;
+ closes[29]=100.5; opens[29]=100.2; lows[29]=99.65; highs[29]=100.6;
  const b=barsFor(closes,lows,highs,opens);
  const r=analyzePivotReaction({bars:b,levels:[{price:99.8},{price:102.5},{price:104},{price:106}],asOf:now,contextDirection:'bullish',intervalSeconds:300});
  assert.equal(r.state,'SIGNAL');
@@ -42,6 +42,8 @@ test('closed rejection at a pivot support can produce a complete long plan',()=>
  assert.ok(r.plan.entry>r.plan.sl);
  assert.ok(r.plan.tp1>r.plan.entry);
  assert.ok(r.plan.tp2>r.plan.tp1);
+ assert.ok(r.pivotScore.score >= 55);
+ assert.equal(r.pivotScore.minimumRequired,55);
 });
 test('volume is explicitly excluded when provider volume semantics are unverified',()=>{
  const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
@@ -49,6 +51,7 @@ test('volume is explicitly excluded when provider volume semantics are unverifie
  const r=analyzePivotReaction({bars:barsFor(closes,lows,highs,opens),levels:[{price:99.8},{price:102.5},{price:104}],asOf:now,contextDirection:'bullish',volumeReliable:false});
  assert.equal(r.state,'SIGNAL');
  assert.equal(r.volume.available,false);
+ assert.ok(r.pivotScore.score >= 55);
  assert.match(r.volume.reason,/not independently verified/);
 });
 
@@ -60,4 +63,44 @@ test('decisive closed breakout followed by a holding retest can qualify',()=>{
  assert.equal(r.state,'SIGNAL',`${r.stage}: ${r.reason}`);
  assert.equal(r.setup.type,'BREAKOUT_RETEST');
  assert.ok(r.plan.tp1>r.plan.entry);
+});
+
+test('macro daily and weekly pivots cannot trigger a fast setup without local pivots',()=>{
+ const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
+ closes[29]=100.5;opens[29]=100.2;lows[29]=99.65;highs[29]=100.6;
+ const result=analyzePivotReaction({
+  bars:barsFor(closes,lows,highs,opens),
+  levels:[
+   {price:99,period:'DAILY',name:'S1'},
+   {price:102,period:'WEEKLY',name:'R1'},
+   {price:104,period:'DAILY',name:'R2'},
+  ],
+  primaryPeriod:'INTRADAY_15M',asOf:now,contextDirection:'bullish',intervalSeconds:300,
+ });
+ assert.equal(result.state,'WAIT');
+ assert.equal(result.stage,'LEVELS');
+ assert.match(result.reason,/macro pivots cannot replace/);
+});
+
+test('operative intraday pivot score exposes its five closed-candle components',()=>{
+ const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
+ closes[29]=100.5;opens[29]=100.2;lows[29]=99.65;highs[29]=100.6;
+ const result=analyzePivotReaction({
+  bars:barsFor(closes,lows,highs,opens),
+  levels:[
+   {price:99.8,period:'INTRADAY_15M',name:'S1',family:'CLASSIC'},
+   {price:99.9,period:'INTRADAY_15M',name:'S1',family:'CAMARILLA'},
+   {price:102.5,period:'INTRADAY_15M',name:'R1',family:'CLASSIC'},
+   {price:104,period:'DAILY',name:'R1',family:'CLASSIC'},
+   {price:106,period:'WEEKLY',name:'R1',family:'CLASSIC'},
+  ],
+  primaryPeriod:'INTRADAY_15M',asOf:now,contextDirection:'bullish',intervalSeconds:300,
+ });
+ assert.equal(result.state,'SIGNAL',result.reason);
+ assert.equal(result.setup.pivotPeriod,'INTRADAY_15M');
+ assert.ok(result.pivotScore.components.excursion >= 0);
+ assert.ok(result.pivotScore.components.rejection > 0);
+ assert.ok(result.pivotScore.components.failed_extension_reclaim > 0);
+ assert.ok(result.pivotScore.components.confirmation_commitment > 0);
+ assert.ok(result.pivotScore.components.candle_efficiency > 0);
 });
