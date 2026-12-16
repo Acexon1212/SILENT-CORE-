@@ -85,7 +85,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import os, re
-          match = re.fullmatch(r"v(\\d+)\\.(\\d+)\\.(\\d+)", os.environ["RELEASE_TAG"])
+          match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", os.environ["RELEASE_TAG"])
           if not match:
               raise SystemExit("Release tag must be vMAJOR.MINOR.PATCH")
           major, minor, patch = map(int, match.groups())
@@ -93,7 +93,7 @@ jobs:
           version_name = f"{major}.{minor}.{patch}"
           path = Path("app/build.gradle")
           text = path.read_text()
-          text, code_count = re.subn(r"versionCode\\s+\\d+", f"versionCode {version_code}", text, count=1)
+          text, code_count = re.subn(r"versionCode\\s+\d+", f"versionCode {version_code}", text, count=1)
           text, name_count = re.subn(r'versionName\\s+"[^"]+"', f'versionName "{version_name}"', text, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android versionCode/versionName")
