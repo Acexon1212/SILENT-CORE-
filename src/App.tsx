@@ -112,7 +112,7 @@ export default function App() {
       name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe],
       context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe],
       roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`],
-      pivotTimeframe: '15m',
+      pivotTimeframe: fastExecutionTimeframe === '1m' ? '5m' : '15m',
     };
     return {
       name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe],
