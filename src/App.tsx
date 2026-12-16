@@ -129,6 +129,8 @@ export default function App() {
   const [updateReady, setUpdateReady] = useState(false);
   const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'current'>('idle');
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'patterns' | 'pine' | 'research'>(() => new URLSearchParams(window.location.search).get('module') === 'patterns' ? 'patterns' : 'terminal');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => { if (!drawerOpen) return; const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setDrawerOpen(false); }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape); }, [drawerOpen]);
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [pivotDisplayPeriod, setPivotDisplayPeriod] = useState('OPERATIVE');
   useEffect(() => {
@@ -1127,27 +1129,29 @@ export default function App() {
   return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' || activeWorkspace === 'patterns' ? 'analysis-active' : ''}`}>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
-      <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
-        {!installed && <button className="install-button" onClick={() => void install()}>{installPrompt ? 'INSTALL APP' : 'HOW TO INSTALL'}</button>}
-        <button className="install-button update-button" onClick={() => void applyAppUpdate()} disabled={updateCheck === 'checking'}>{updateReady ? 'UPDATE APP' : updateCheck === 'checking' ? 'CHECKING…' : updateCheck === 'current' ? 'CHECK AGAIN' : 'CHECK FOR UPDATE'}</button>
-        {installed && <span className="installed-label">APP INSTALLED</span>}
+      <div className="header-actions">
+        <button className="drawer-toggle" type="button" aria-label="Open navigation menu" aria-expanded={drawerOpen} aria-controls="sc-navigation-drawer" onClick={() => setDrawerOpen(true)}><span aria-hidden="true">☰</span><small>MENU</small></button>
+        <span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
+        {!installed && <button className="install-button" onClick={() => void install()}>{installPrompt ? 'INSTALL' : 'INSTALL APP'}</button>}
+        <button className="install-button update-button" onClick={() => void applyAppUpdate()} disabled={updateCheck === 'checking'}>{updateReady ? 'UPDATE' : updateCheck === 'checking' ? 'CHECKING…' : updateCheck === 'current' ? 'CHECK AGAIN' : 'CHECK UPDATE'}</button>
+        {installed && <span className="installed-label">INSTALLED</span>}
         {installHelp && !installed && <div className="pwa-install-help" role="status"><strong>Install SILENT CORE</strong><span>Android Chrome: open the browser menu ⋮ and choose Install app or Add to Home screen.</span><span>Desktop Chrome / Edge: use the install icon in the address bar or the browser menu.</span><span>iPhone Safari: Share → Add to Home Screen.</span><small>The installed shell can open offline; live quotes and analysis still require an internet connection.</small><button onClick={() => setInstallHelp(false)}>CLOSE</button></div>}
-        <AccountPanel
-          client={supabaseClient}
-          archiveState={archiveState}
-          archiveDetail={archiveMessage}
-          onUserChange={handleArchiveUserChange}
-        />
+        <AccountPanel client={supabaseClient} archiveState={archiveState} archiveDetail={archiveMessage} onUserChange={handleArchiveUserChange} />
       </div>
     </header>
-    <nav className="workspace-nav" aria-label="Workspaces">
-      <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => setActiveWorkspace('terminal')}>MARKET TERMINAL</button>
-      <button className={activeWorkspace === 'analysis' ? 'active' : ''} onClick={() => setActiveWorkspace('analysis')}>LIVE ANALYSIS</button>
-      <button className={activeWorkspace === 'scanner' ? 'active' : ''} onClick={() => setActiveWorkspace('scanner')}>MARKET SCANNER</button>
-      <button className={activeWorkspace === 'patterns' ? 'active' : ''} onClick={() => setActiveWorkspace('patterns')}>SIGNAL INTELLIGENCE</button>
-      <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
-      <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
-    </nav>
+    {drawerOpen && <div className="drawer-backdrop" role="presentation" onClick={() => setDrawerOpen(false)} />}
+    <aside id="sc-navigation-drawer" className={`navigation-drawer ${drawerOpen ? 'is-open' : ''}`} aria-label="SILENT CORE navigation" aria-hidden={!drawerOpen}>
+      <div className="drawer-heading"><div><strong>SILENT CORE</strong><span>WORKSPACES</span></div><button type="button" aria-label="Close navigation menu" onClick={() => setDrawerOpen(false)}>×</button></div>
+      <nav className="drawer-links">
+        <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => { setActiveWorkspace('terminal'); setDrawerOpen(false); }}> <span>▦</span> MARKET TERMINAL</button>
+        <button className={activeWorkspace === 'analysis' ? 'active' : ''} onClick={() => { setActiveWorkspace('analysis'); setDrawerOpen(false); }}><span>⌁</span> LIVE ANALYSIS</button>
+        <button className={activeWorkspace === 'scanner' ? 'active' : ''} onClick={() => { setActiveWorkspace('scanner'); setDrawerOpen(false); }}><span>⌕</span> MARKET SCANNER</button>
+        <button className={activeWorkspace === 'patterns' ? 'active' : ''} onClick={() => { setActiveWorkspace('patterns'); setDrawerOpen(false); }}><span>◇</span> SIGNAL INTELLIGENCE</button>
+        <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => { setActiveWorkspace('pine'); setDrawerOpen(false); }}><span>⌘</span> PINE LAB</button>
+        <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => { setActiveWorkspace('research'); setDrawerOpen(false); }}><span>◷</span> RESEARCH LAB</button>
+      </nav>
+      <div className="drawer-footer"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span>{visibleFeedState} · READ ONLY</span><small>Market research only. No trade execution.</small></div>
+    </aside>
     <section className="terminal-workspace" hidden={activeWorkspace !== 'terminal'}>
     <section className="market-strip">
       <div><span className="eyebrow">INSTRUMENT</span><strong>{symbol}</strong></div>
