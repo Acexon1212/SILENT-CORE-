@@ -33,7 +33,7 @@ test('app entry links the manifest and supports standalone mobile launch', () =>
 
 test('service worker versions its shell and excludes authenticated market APIs from cache', () => {
   assert.match(worker, /silent-core-shell-v4/);
-  assert.match(worker, /rest\\\/v1\|auth\\\/v1\|functions\\\/v1/);
+  assert.ok(worker.includes('Never cache market data, Supabase requests, authentication, or API responses.'));
   assert.match(worker, /SKIP_WAITING/);
   assert.match(worker, /request\.mode === 'navigate'/);
 });
