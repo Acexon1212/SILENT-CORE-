@@ -496,3 +496,28 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   display:block;max-width:230px;margin-top:5px;color:#7f96ab;
   font-size:7px;line-height:1.45;white-space:normal
 }
+
+
+/* Installable-app controls and update notice */
+.header-actions{position:relative}
+.update-button{border-color:#557ea1;background:#152b40;color:#c4e4fb}
+.pwa-install-help{
+  position:fixed;z-index:1000;top:76px;right:16px;display:grid;gap:10px;
+  width:min(350px,calc(100vw - 24px));padding:16px;
+  border:1px solid rgba(139,184,215,.38);border-radius:12px;
+  background:rgba(10,20,31,.98);box-shadow:0 18px 55px rgba(0,0,0,.48);
+  color:#dce8f2;font-size:11px;line-height:1.5;letter-spacing:0;
+}
+.pwa-install-help strong{font-size:13px;color:#f0f6fb}
+.pwa-install-help span{color:#b0c2d2}
+.pwa-install-help small{color:#8299ad;font-size:9px}
+.pwa-install-help button{
+  justify-self:end;padding:7px 11px;border:1px solid #3c596f;border-radius:7px;
+  background:#14283a;color:#c8dfef;font-size:9px;font-weight:800;letter-spacing:.08em
+}
+@media(max-width:520px){
+  .pwa-install-help{top:68px;right:10px}
+  .header-actions{gap:6px}
+  .status-label{font-size:8px}
+  .install-button{padding:7px 8px;font-size:8px}
+}
