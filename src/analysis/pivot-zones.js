@@ -113,39 +113,69 @@ function familyLevels(source, period, sourceTimeframe) {
 export function buildPivotMap(dailyBars, asOf, options = {}) {
   if (!finite(asOf)) throw new TypeError('asOf must be a finite Unix timestamp in seconds.');
   const bars = validClosedBars(dailyBars).filter((bar) => bar.time <= asOf);
-  const dailyBucket = previousBucket(aggregatePeriods(bars, 'day'), 'day', asOf);
-  const weeklyBucket = previousBucket(aggregatePeriods(bars, 'week'), 'week', asOf);
-  const daily = classicLevels(aggregatePeriods(bars, 'day'), 'day', asOf);
-  const weekly = classicLevels(aggregatePeriods(bars, 'week'), 'week', asOf);
+  const dailyBuckets = aggregatePeriods(bars, 'day');
+  const weeklyBuckets = aggregatePeriods(bars, 'week');
+  const daily = classicLevels(dailyBuckets, 'day', asOf);
+  const weekly = classicLevels(weeklyBuckets, 'week', asOf);
   const minimumWeeklyCandles = Number.isInteger(options.minimumWeeklyCandles)
     ? options.minimumWeeklyCandles : 5;
   const weeklyComplete = Boolean(weekly && weekly.sourceCandleCount >= minimumWeeklyCandles);
-  const dailyLevels = dailyBucket ? familyLevels(dailyBucket, 'DAILY', '1d') : [];
-  const weeklyLevels = weeklyComplete ? familyLevels(weeklyBucket, 'WEEKLY', '1w') : [];
+  const dailyLevels = daily ? familyLevels(previousBucket(dailyBuckets, 'day', asOf), 'DAILY', '1d') : [];
+  const weeklyLevels = weeklyComplete
+    ? familyLevels(previousBucket(weeklyBuckets, 'week', asOf), 'WEEKLY', '1w') : [];
 
-  const intradayTimeframe = typeof options.intradayTimeframe === 'string'
+  const intradayBarsByTimeframe = options.intradayBarsByTimeframe &&
+    typeof options.intradayBarsByTimeframe === 'object'
+    ? options.intradayBarsByTimeframe : {};
+  if (options.intradayTimeframe && Array.isArray(options.intradayBars)) {
+    intradayBarsByTimeframe[options.intradayTimeframe] = options.intradayBars;
+  }
+  const timeframeOrder = ['1m', '5m', '15m', '30m', '1h', '4h'];
+  const intradaySources = {};
+  const intradaySets = [];
+  for (const timeframe of timeframeOrder) {
+    const source = validClosedBars(intradayBarsByTimeframe[timeframe])
+      .filter((bar) => bar.time <= asOf).at(-1) ?? null;
+    if (!source) continue;
+    const period = 'INTRADAY_' + timeframe.toUpperCase();
+    intradaySources[timeframe] = {
+      timeframe,
+      sourceTime: source.time,
+      sourceOpen: source.open,
+      sourceHigh: source.high,
+      sourceLow: source.low,
+      sourceClose: source.close,
+    };
+    intradaySets.push(...familyLevels(source, period, timeframe));
+  }
+  const primaryTimeframe = typeof options.intradayTimeframe === 'string'
     ? options.intradayTimeframe.toLowerCase() : null;
-  const intradayBars = validClosedBars(options.intradayBars).filter((bar) => bar.time <= asOf);
-  const intradaySource = intradayBars.at(-1) ?? null;
-  const primaryPeriod = intradayTimeframe ? 'INTRADAY_' + intradayTimeframe.toUpperCase() : null;
-  const intradayLevels = intradaySource && primaryPeriod
-    ? familyLevels(intradaySource, primaryPeriod, intradayTimeframe) : [];
-  const levels = [...intradayLevels, ...dailyLevels, ...weeklyLevels];
+  const primaryPeriod = primaryTimeframe ? 'INTRADAY_' + primaryTimeframe.toUpperCase() : null;
+  const primaryLevels = primaryPeriod
+    ? intradaySets.filter((level) => level.period === primaryPeriod) : intradaySets;
+  const levels = [...intradaySets, ...dailyLevels, ...weeklyLevels];
 
-  const hasLegacyDailyWeekly = Boolean(daily && weeklyComplete);
-  const ready = Boolean(intradayLevels.length || hasLegacyDailyWeekly);
+  const legacyMacroReady = Boolean(daily && weeklyComplete);
+  const ready = primaryTimeframe
+    ? primaryLevels.length > 0
+    : Boolean(intradaySets.length || legacyMacroReady);
   if (!ready) {
     let reason = 'No verified style-matched intraday pivot or complete daily/weekly pivot set is available.';
-    if (intradayTimeframe && !intradaySource) reason = 'No provider-confirmed closed ' + intradayTimeframe + ' pivot source candle is available.';
-    else if (!intradayTimeframe && daily && weekly && !weeklyComplete) {
+    if (primaryTimeframe) {
+      reason = 'No provider-confirmed closed ' + primaryTimeframe +
+        ' pivot source candle is available; other periods cannot replace the selected operative pivot set.';
+    } else if (daily && weekly && !weeklyComplete) {
       reason = 'Prior weekly pivot period has only ' + weekly.sourceCandleCount + '/' +
         minimumWeeklyCandles + ' daily candles; its high, low and close may be incomplete.';
-    } else if (!intradayTimeframe && (!daily || !weeklyComplete)) {
+    } else if (!daily || !weeklyComplete) {
       reason = 'Prior completed daily and weekly source periods are both required when no local intraday pivot set is supplied.';
-    } else if (!bars.length && !intradaySource) reason = 'No valid provider-confirmed closed pivot source candles are available.';
+    } else if (!bars.length && !intradaySets.length) {
+      reason = 'No valid provider-confirmed closed pivot source candles are available.';
+    }
     return {
-      ready: false, reason, asOf, daily, weekly, intraday: null,
-      primaryPeriod, levels: [], zones: [],
+      ready: false, reason, asOf, daily, weekly,
+      intraday: primaryTimeframe ? intradaySources[primaryTimeframe] ?? null : null,
+      intradaySources, primaryPeriod, levels: [], zones: [],
     };
   }
 
@@ -163,7 +193,7 @@ export function buildPivotMap(dailyBars, asOf, options = {}) {
       levels: [levels[i], levels[j]], type: 'MULTI_PERIOD_OVERLAP',
     });
   }
-  const referencePivot = daily?.P ?? intradayLevels.find((level) => level.name === 'P')?.price;
+  const referencePivot = daily?.P ?? primaryLevels.find((level) => level.name === 'P')?.price;
   const bias = finite(currentPrice) && finite(referencePivot)
     ? currentPrice > referencePivot ? 'BULLISH_ABOVE_REFERENCE_P'
       : currentPrice < referencePivot ? 'BEARISH_BELOW_REFERENCE_P' : 'AT_REFERENCE_PIVOT'
@@ -171,22 +201,20 @@ export function buildPivotMap(dailyBars, asOf, options = {}) {
   const reasons = [];
   if (!daily) reasons.push('Daily context pivot unavailable.');
   if (!weeklyComplete) reasons.push('Weekly context pivot unavailable or incomplete.');
-  if (!intradayLevels.length && !intradayTimeframe) reasons.push('No local intraday pivot source was requested.');
+  const missingIntraday = timeframeOrder.filter((timeframe) => !intradaySources[timeframe]);
+  if (missingIntraday.length) reasons.push('Unavailable optional pivot periods: ' + missingIntraday.join(', ') + '.');
   return {
     ready: true,
     reason: reasons.join(' '),
     asOf,
-    convention: 'Intraday levels use the previous completed selected-timeframe bar; daily/weekly use completed UTC calendar periods. Verify provider/session alignment.',
+    convention: 'Operative pivots use the previous completed selected-timeframe candle. Other intraday pivots use their own latest closed candles; daily/weekly use completed UTC calendar periods. Verify provider/session alignment.',
     currentPrice: finite(currentPrice) ? currentPrice : null,
     bias,
     primaryPeriod,
     daily,
     weekly: weeklyComplete ? weekly : null,
-    intraday: intradaySource ? {
-      timeframe: intradayTimeframe, sourceTime: intradaySource.time,
-      sourceOpen: intradaySource.open, sourceHigh: intradaySource.high,
-      sourceLow: intradaySource.low, sourceClose: intradaySource.close,
-    } : null,
+    intraday: primaryTimeframe ? intradaySources[primaryTimeframe] ?? null : null,
+    intradaySources,
     levels,
     zones,
   };
