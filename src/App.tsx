@@ -103,9 +103,23 @@ export default function App() {
   const [slowContextTimeframe, setSlowContextTimeframe] = useState<'1d'|'4h'>('4h');
   const [slowSetupTimeframe, setSlowSetupTimeframe] = useState<'30m'|'15m'>('15m');
   const presetConfig = useMemo(() => {
-    if (timeframePreset === 'classic') return { name: 'Classic intraday', frames: ['1h','15m','5m'], context: ['1h'], confirmation: ['15m','5m'], roles: ['1H trend direction','15M structure','5M execution'] };
-    if (timeframePreset === 'fast') return { name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe], context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe], roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`] };
-    return { name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe], context: [slowContextTimeframe], confirmation: [slowSetupTimeframe], roles: [`${slowContextTimeframe.toUpperCase()} key zones`,`${slowSetupTimeframe.toUpperCase()} setup`] };
+    if (timeframePreset === 'classic') return {
+      name: 'Classic intraday', frames: ['1h','15m','5m'], context: ['1h'],
+      confirmation: ['15m','5m'], roles: ['1H trend direction','15M structure','5M execution'],
+      pivotTimeframe: '15m',
+    };
+    if (timeframePreset === 'fast') return {
+      name: 'Fast-paced / scalping', frames: [fastContextTimeframe,fastExecutionTimeframe],
+      context: [fastContextTimeframe], confirmation: [fastExecutionTimeframe],
+      roles: [`${fastContextTimeframe.toUpperCase()} major levels / bias`,`${fastExecutionTimeframe.toUpperCase()} entry`],
+      pivotTimeframe: fastExecutionTimeframe === '1m' ? '5m' : '15m',
+    };
+    return {
+      name: 'Slower intraday', frames: [slowContextTimeframe,slowSetupTimeframe],
+      context: [slowContextTimeframe], confirmation: [slowSetupTimeframe],
+      roles: [`${slowContextTimeframe.toUpperCase()} key zones`,`${slowSetupTimeframe.toUpperCase()} setup`],
+      pivotTimeframe: '4h',
+    };
   }, [timeframePreset,fastContextTimeframe,fastExecutionTimeframe,slowContextTimeframe,slowSetupTimeframe]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -576,36 +590,83 @@ export default function App() {
       setPivotMap(null);
       setPivotMapError(null);
       try {
-        const bars = await currentFeed.getClosedBars({
-          symbol, exchange: providerForSymbol(symbol), interval: '1d',
-          countBack: 90, noCache: true,
-        });
+        const pivotFrames = ['1m','5m','15m','30m','1h','4h'] as const;
+        const [dailyResult, intradayResults] = await Promise.all([
+          currentFeed.getClosedBars({
+            symbol, exchange: providerForSymbol(symbol), interval: '1d',
+            countBack: 90, noCache: true,
+          }).catch(() => []),
+          Promise.all(pivotFrames.map(async (timeframe) => {
+            try {
+              const bars = await currentFeed.getClosedBars({
+                symbol, exchange: providerForSymbol(symbol),
+                interval: timeframe as CandleInterval, countBack: 250, noCache: true,
+              });
+              return [timeframe, bars] as const;
+            } catch {
+              return [timeframe, []] as const;
+            }
+          })),
+        ]);
         if (!alive) return;
-        const quality = currentFeed.getDataQuality(symbol,'1d');
-        if (quality?.quality !== 'GOOD' || quality.gaps !== 0 || quality.rejected !== 0 || quality.duplicates !== 0) {
-          throw new Error(`Daily pivot source quality is ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'}, rejected ${quality?.rejected ?? 'unknown'}, duplicates ${quality?.duplicates ?? 'unknown'}).`);
+        const asOf = Date.now() / 1000;
+        const secondsByTimeframe: Record<string, number> = {
+          '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,
+        };
+        const intradayBarsByTimeframe: Record<string, Array<{
+          time:number;open:number;high:number;low:number;close:number;isClosed?:boolean;
+        }>> = {};
+        const unavailable: string[] = [];
+        for (const [timeframe, bars] of intradayResults) {
+          const quality = currentFeed.getDataQuality(symbol, timeframe as CandleInterval);
+          const latestAge = asOf - (bars.at(-1)?.time ?? 0);
+          const trusted = quality?.quality === 'GOOD' && quality.gaps === 0 &&
+            quality.rejected === 0 && quality.duplicates === 0 &&
+            bars.length >= 15 && bars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true) &&
+            latestAge <= (secondsByTimeframe[timeframe] ?? 900) * 4 && latestAge >= -60;
+          if (trusted) intradayBarsByTimeframe[timeframe] = Array.from(bars);
+          else unavailable.push(timeframe);
         }
-        if (bars.length < 15) throw new Error(`Only ${bars.length}/15 closed daily candles are available; daily and weekly pivots need prior completed periods.`);
-        const asOf=Date.now()/1000;
-        const latestDailyAge=asOf-(bars.at(-1)?.time ?? 0);
-        if(latestDailyAge>4*86400||latestDailyAge < -60) throw new Error('Latest closed daily pivot source candle is stale or future-dated.');
-        const result = buildPivotMap(bars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>, asOf, {
-          currentPrice: bars.at(-1)?.close,
-          minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
-        });
+        const operativeBars = intradayBarsByTimeframe[presetConfig.pivotTimeframe];
+        if (!operativeBars) {
+          throw new Error(`The operative ${presetConfig.pivotTimeframe} pivot source failed candle-quality, closed-bar, history-depth or freshness checks. Other periods cannot replace it.`);
+        }
+        let trustedDailyBars: typeof dailyResult = [];
+        const dailyQuality = currentFeed.getDataQuality(symbol, '1d');
+        const dailyAge = asOf - (dailyResult.at(-1)?.time ?? 0);
+        const dailyTrusted = dailyQuality?.quality === 'GOOD' && dailyQuality.gaps === 0 &&
+          dailyQuality.rejected === 0 && dailyQuality.duplicates === 0 &&
+          dailyResult.length >= 15 && dailyAge <= 4 * 86400 && dailyAge >= -60 &&
+          dailyResult.every((bar) => (bar as {isClosed?:boolean}).isClosed === true);
+        if (dailyTrusted) trustedDailyBars = dailyResult;
+        const result = buildPivotMap(
+          trustedDailyBars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
+          asOf,
+          {
+            intradayBarsByTimeframe: intradayBarsByTimeframe as Record<string, Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>>,
+            intradayTimeframe: presetConfig.pivotTimeframe,
+            currentPrice: operativeBars.at(-1)?.close,
+            minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
+          },
+        );
         if (!alive) return;
         setPivotMap(result);
-        if (!result.ready) setPivotMapError(result.reason ?? 'Daily / weekly pivot periods are not yet available.');
+        const missing = [
+          ...unavailable.map((timeframe) => timeframe + ' unavailable or not verified'),
+          ...(!dailyTrusted ? ['daily context unavailable'] : []),
+          ...(result.weekly ? [] : ['weekly context unavailable or incomplete']),
+        ];
+        setPivotMapError(missing.length ? 'Optional confluence periods: ' + missing.join(' · ') + '.' : null);
       } catch (error) {
         if (!alive) return;
         setPivotMap(null);
-        setPivotMapError(error instanceof Error ? error.message : 'Daily / weekly pivot history unavailable.');
+        setPivotMapError(error instanceof Error ? error.message : 'Style-matched pivot history unavailable.');
       }
     };
     void refreshPivotMap();
     const timer = window.setInterval(() => { void refreshPivotMap(); }, 60_000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [symbol, feedReady]);
+  }, [symbol, feedReady, presetConfig]);
 
   useEffect(() => {
     if (!symbol || !feed.current || !confluence || !pivotMap?.ready) {
@@ -635,11 +696,16 @@ export default function App() {
         }
         const snapshot = buildAnalysisSnapshot(bars);
         const technical = snapshot.technical as {rsi14?:number;macdHistogram?:number}|undefined;
-        const levels = pivotMap.levels.map((level)=>({price:level.price,period:level.period,name:level.name}));
+        const levels = pivotMap.levels.map((level)=>({
+          price:level.price,period:level.period,name:level.name,
+          family:level.family,sourceTimeframe:level.sourceTimeframe,
+        }));
         const result = analyzePivotReaction({
           bars:bars as Array<{time:number;open:number;high:number;low:number;close:number;volume?:number;isClosed?:boolean}>,
           levels,asOf:Date.now()/1000,contextDirection:confluence.direction,
           intervalSeconds:intervalSeconds[executionTimeframe] ?? 300,
+          primaryPeriod:pivotMap.primaryPeriod ?? undefined,
+          minimumPivotScore:55,
           volumeReliable:false,
           technical:technical ? {rsi14:technical.rsi14,macdHistogram:technical.macdHistogram} : undefined,
         });
@@ -853,8 +919,8 @@ export default function App() {
     asOf:Date.now()/1000,state:pivotSignal.state,direction:pivotSignal.direction,stage:pivotSignal.stage,reason:pivotSignal.reason,
     report:{
       confluence:{state:confluence.state,direction:confluence.direction,reason:confluence.reason,rows:confluence.rows},
-      pivotMap:{daily:pivotMap.daily,weekly:pivotMap.weekly,zones:pivotMap.zones,convention:pivotMap.convention},
-      execution:{setup:pivotSignal.setup??null,plan:pivotSignal.plan??null,momentum:pivotSignal.momentum??null,volume:pivotSignal.volume??null},
+      pivotMap:{primaryPeriod:pivotMap.primaryPeriod,intraday:pivotMap.intraday,daily:pivotMap.daily,weekly:pivotMap.weekly,levels:pivotMap.levels,zones:pivotMap.zones,convention:pivotMap.convention},
+      execution:{setup:pivotSignal.setup??null,plan:pivotSignal.plan??null,pivotScore:pivotSignal.pivotScore??null,momentum:pivotSignal.momentum??null,volume:pivotSignal.volume??null},
       lastClosedExecutionCandle:pivotSignal.setup?.triggerTime??null,
     },
   } : null;
@@ -1054,19 +1120,31 @@ export default function App() {
           <div className="section-heading"><div><strong>DAILY + WEEKLY PIVOT MAP</strong><span>Higher-period battlegrounds · lower-timeframe reaction required</span></div><b>{pivotMap?.ready ? 'MAP READY' : 'WAIT / DATA'}</b></div>
           {pivotMapError && <p className="analysis-warning">{pivotMapError}</p>}
           {pivotMap?.ready && <>
-            <p className="confluence-reason">Bias reference: {(pivotMap.bias ?? 'UNASSESSED').replaceAll('_',' ')} · current reference uses the last closed daily candle. {pivotMap.convention}</p>
+            <p className="confluence-reason">Reference bias: {(pivotMap.bias ?? 'UNASSESSED').replaceAll('_',' ')} · operative source: {pivotMap.primaryPeriod ?? 'NOT SET'} · {pivotMap.convention}</p>
             <div className="pivot-level-grid">
-              <div><strong>DAILY · {pivotMap.daily?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.daily?.[key])}</b></span>)}</div>
-              <div><strong>WEEKLY · {pivotMap.weekly?.sourcePeriod}</strong>{(['P','S1','S2','S3','R1','R2','R3'] as const).map((key)=><span key={key}>{key}<b>{formatMetric(pivotMap.weekly?.[key])}</b></span>)}</div>
+              <div><strong>OPERATIVE · {pivotMap.primaryPeriod ?? 'WAIT'}</strong>
+                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===pivotMap.primaryPeriod&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
+              </div>
+              {Object.keys(pivotMap.intradaySources ?? {}).filter((timeframe)=>('INTRADAY_'+timeframe.toUpperCase())!==pivotMap.primaryPeriod).map((timeframe)=><div key={timeframe}><strong>{timeframe.toUpperCase()} CONTEXT · CLOSED BAR</strong>
+                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===('INTRADAY_'+timeframe.toUpperCase())&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
+              </div>)}
+              <div><strong>DAILY CONTEXT · {pivotMap.daily?.sourcePeriod ?? 'UNAVAILABLE'}</strong>
+                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period==='DAILY'&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
+              </div>
+              <div><strong>WEEKLY CONTEXT · {pivotMap.weekly?.sourcePeriod ?? 'UNAVAILABLE'}</strong>
+                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period==='WEEKLY'&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
+              </div>
             </div>
-            <div className="pivot-overlap-list"><strong>DAILY / WEEKLY OVERLAP ZONES</strong>
-              {pivotMap.zones.length ? pivotMap.zones.map((zone,index)=><span key={index}>{zone.levels.map((level)=>level.period+' '+level.name).join(' + ')} · {formatMetric(zone.low)}–{formatMetric(zone.high)}</span>) : <span>No overlap within the configured 0.05% tolerance.</span>}
+            <div className="pivot-overlap-list"><strong>MULTI-PERIOD / FAMILY CONFLUENCE</strong>
+              {pivotMap.zones.length ? pivotMap.zones.map((zone,index)=><span key={index}>{zone.levels.map((level)=>(level.period+' '+level.family+' '+level.name)).join(' + ')} · {formatMetric(zone.low)}–{formatMetric(zone.high)}</span>) : <span>No cross-period level overlap within the configured 0.05% tolerance.</span>}
             </div>
           </>}
           <div className="pivot-trade-plan">
             <div className="section-heading"><div><strong>PIVOT REACTION / TRADE PLAN</strong><span>{presetConfig.frames.at(-1)?.toUpperCase()} closed-candle execution</span></div><b>{pivotSignal?.state === 'SIGNAL' ? 'SIGNAL' : pivotSignal?.stage ?? 'WAIT'}</b></div>
             <p className="confluence-reason">{pivotSignal?.reason ?? 'Waiting for aligned context, valid pivot levels and execution candles.'}</p>
-            {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
+            {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · {pivotSignal.setup.pivotPeriod ?? pivotMap?.primaryPeriod ?? '—'} · families {pivotSignal.setup.pivotFamilies?.join(', ') ?? '—'} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
+            {pivotSignal?.pivotScore && <p className="analysis-footnote">Pivot reaction score: {formatMetric(pivotSignal.pivotScore.score,1)}/100 · {pivotSignal.pivotScore.state} · closed-candle reaction: {Object.entries(pivotSignal.pivotScore.components).map(([name,value])=>name.replaceAll('_',' ')+' '+formatMetric(value,1)).join(' · ')}. {pivotSignal.pivotScore.methodology}</p>}
+            {pivotSignal?.pivotScore?.confluence && <p className="analysis-footnote">Multi-period pivot contribution: {Object.entries(pivotSignal.pivotScore.confluence.score_breakdown).map(([name,value])=>name.replaceAll('_',' ')+' +'+formatMetric(value,1)).join(' · ')}. Operative families: {pivotSignal.pivotScore.confluence.operative_families.join(', ') || '—'} · Other aligned intraday periods: {pivotSignal.pivotScore.confluence.other_intraday_periods.join(', ') || '—'} · Macro context: {pivotSignal.pivotScore.confluence.macro_periods.join(', ') || '—'}.</p>}
             <div className="pivot-plan-grid" aria-live="polite">
               <span>ENTRY <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.entry) : '—'}</b></span>
               <span>TP1 <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.tp1) : '—'}</b></span>
@@ -1077,7 +1155,7 @@ export default function App() {
             {pivotSignal?.volume && <p className="analysis-footnote">Volume: {pivotSignal.volume.reason} Momentum: {pivotSignal.momentum?.reason ?? 'Not assessed.'}</p>}
             <p className="analysis-footnote">Signal levels are analytical proposals from closed candles and confirmed pivot prices. They are not orders. Position sizing and the existing risk policy must be applied separately.</p>
           </div>
-          <p className="analysis-footnote">Pivots are calculated from prior completed UTC periods. Verify that UTC boundaries match the instrument's trading session. Daily levels map intraday support/resistance; weekly levels provide broader context. This map does not confirm a bounce, breakout, retest, or trade entry.</p>
+          <p className="analysis-footnote">The operative pivot set uses the previous completed {presetConfig.pivotTimeframe} candle. Daily and weekly pivots remain context and target references only; the selected style's operative pivots must be touched and confirmed by closed-candle reaction. Daily/weekly boundaries use UTC and may differ from FX rollover or exchange sessions. Score is a heuristic, not a probability or verified win rate.</p>
         </section>
 
       </section>
