@@ -145,10 +145,8 @@ test('distinct intraday and daily/weekly pivot periods strengthen the reaction s
   assert.ok(result.pivotScore.confluence.score_breakdown.operative_family_alignment > 0);
   assert.ok(result.pivotScore.confluence.score_breakdown.other_intraday_alignment > 0);
   assert.ok(result.pivotScore.confluence.score_breakdown.daily_weekly_alignment > 0);
-  assert.equal(
-    Object.values(result.pivotScore.confluence.score_breakdown)
-      .reduce((total, value) => total + value, 0),
-    result.pivotScore.score,
-  );
+  const breakdownTotal = Object.values(result.pivotScore.confluence.score_breakdown)
+    .reduce((total, value) => total + value, 0);
+  assert.ok(Math.abs(breakdownTotal - result.pivotScore.score) < 1e-9);
 });
 
