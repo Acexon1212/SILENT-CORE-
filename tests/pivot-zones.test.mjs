@@ -52,6 +52,42 @@ test('style-matched intraday pivots are available independently of optional macr
   assert.ok(result.levels.some((row) => row.period === 'INTRADAY_15M' && row.family === 'DEMARK'));
 });
 
+
+test('all available intraday timeframes are retained while one selected set remains operative', () => {
+  const asOf = Date.UTC(2026, 0, 20, 12) / 1000;
+  const intradayBarsByTimeframe = {
+    '1m': sampleIntraday(asOf, '1m'),
+    '5m': sampleIntraday(asOf, '5m'),
+    '15m': sampleIntraday(asOf, '15m'),
+    '30m': sampleIntraday(asOf, '30m'),
+    '1h': sampleIntraday(asOf, '1h'),
+    '4h': sampleIntraday(asOf, '4h'),
+  };
+  const result = buildPivotMap([], asOf, {
+    intradayBarsByTimeframe,
+    intradayTimeframe: '15m',
+    currentPrice: 120.2,
+  });
+  assert.equal(result.ready, true);
+  assert.equal(result.primaryPeriod, 'INTRADAY_15M');
+  for (const timeframe of Object.keys(intradayBarsByTimeframe)) {
+    assert.ok(result.levels.some((row) =>
+      row.period === 'INTRADAY_' + timeframe.toUpperCase() && row.family === 'CLASSIC'
+    ));
+  }
+  assert.ok(result.levels.some((row) => row.period === 'INTRADAY_4H'));
+});
+
+test('other periods cannot replace a missing selected operative pivot timeframe', () => {
+  const asOf = Date.UTC(2026, 0, 20, 12) / 1000;
+  const result = buildPivotMap([], asOf, {
+    intradayBarsByTimeframe: { '5m': sampleIntraday(asOf, '5m'), '1h': sampleIntraday(asOf, '1h') },
+    intradayTimeframe: '15m',
+  });
+  assert.equal(result.ready, false);
+  assert.match(result.reason, /15m.*cannot replace/);
+});
+
 test('intraday pivots only use completed source bars at or before the cutoff', () => {
   const asOf = Date.UTC(2026, 0, 20, 12) / 1000;
   const bars = sampleIntraday(asOf, '15m');
