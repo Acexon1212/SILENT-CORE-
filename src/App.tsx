@@ -293,11 +293,14 @@ export default function App() {
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); };
     window.addEventListener('beforeinstallprompt', handler);
-    const installedHandler = () => setInstalled(true);
+    const installedHandler = () => { setInstalled(true); setInstallPrompt(null); setInstallHelp(false); };
+    const updateHandler = () => setUpdateReady(true);
     window.addEventListener('appinstalled', installedHandler);
+    window.addEventListener('silent-core-update-ready', updateHandler);
     return () => {
       window.removeEventListener('beforeinstallprompt', handler);
       window.removeEventListener('appinstalled', installedHandler);
+      window.removeEventListener('silent-core-update-ready', updateHandler);
     };
   }, []);
 
