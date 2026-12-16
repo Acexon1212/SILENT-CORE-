@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag, for example v0.3.0"
+        description: "Release tag, for example v0.4.1"
         required: true
         type: string
       release_name:
         description: "Release title"
         required: true
-        default: "SILENT-CORE Android"
+        default: "SILENT-CORE Android 0.4.1"
         type: string
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
       - name: Check out release candidate
         uses: actions/checkout@v4
         with:
-          ref: feature/multi-user-auth
+          ref: main
 
       - name: Validate release tag
         env:
@@ -31,7 +31,7 @@ jobs:
         run: |
           case "$RELEASE_TAG" in
             v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "Use a version tag such as v0.3.0"; exit 1 ;;
+            *) echo "Use a version tag such as v0.4.1"; exit 1 ;;
           esac
 
       - name: Verify signing secrets
@@ -76,6 +76,22 @@ jobs:
           npx cap sync android
           sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/' android/variables.gradle
           sed -i 's/targetSdkVersion = .*/targetSdkVersion = 36/' android/variables.gradle
+
+      - name: Set Android package version
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("app/build.gradle")
+          text = path.read_text()
+          text, code_count = re.subn(r"versionCode\\s+\\d+", "versionCode 2", text, count=1)
+          text, name_count = re.subn(r'versionName\\s+"[^"]+"', 'versionName "0.4.1"', text, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not safely set Android versionCode/versionName")
+          path.write_text(text)
+          print("Android version set to 0.4.1 (versionCode 2)")
+          PY
 
       - name: Configure release signing
         env:
