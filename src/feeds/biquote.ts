@@ -63,7 +63,7 @@ export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
 }
 const HISTORY_REQUEST_TIMEOUT_MS = 12_000;
 
-async function getHistoryJson<T>(url: string, externalSignal?: AbortSignal): Promise<T> {
+export async function getHistoryJson<T>(url: string, externalSignal?: AbortSignal, timeoutMs = HISTORY_REQUEST_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   let timedOut = false;
   const abortFromCaller = () => controller.abort(externalSignal?.reason);
@@ -72,11 +72,11 @@ async function getHistoryJson<T>(url: string, externalSignal?: AbortSignal): Pro
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort(new DOMException('BiQuote history request timed out.', 'TimeoutError'));
-  }, HISTORY_REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   try {
     return await getJson<T>(url, controller.signal);
   } catch (error) {
-    if (timedOut) throw new Error(`BiQuote history request timed out after ${HISTORY_REQUEST_TIMEOUT_MS / 1000} seconds.`);
+    if (timedOut) throw new Error(`BiQuote history request timed out after ${timeoutMs / 1000} seconds.`);
     throw error;
   } finally {
     clearTimeout(timer);
