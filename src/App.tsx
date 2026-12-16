@@ -853,7 +853,16 @@ export default function App() {
           const batch = universe.slice(index, index + 2);
           const batchRows = await Promise.all(batch.map(async ({ symbol: scanSymbol, market, provider }) => {
             const frames = ['4h', '1h', '15m', '5m'] as const;
-            const outcomes = await Promise.all(frames.map(async (timeframe) => {
+            // Keep only one history request in flight per instrument. The previous
+            // four-timeframe Promise.all multiplied by two symbols created up to
+            // eight simultaneous BiQuote OHLC requests, which was triggering
+            // provider timeouts on mobile and slower networks.
+            const outcomes: Array<{
+              timeframe: typeof frames[number];
+              snapshot: ReturnType<typeof buildAnalysisSnapshot> | null;
+              error: string | null;
+            }> = [];
+            for (const timeframe of frames) {
               const controller = new AbortController();
               const timeout = window.setTimeout(() => controller.abort(), 15000);
               try {
@@ -881,16 +890,16 @@ export default function App() {
                 }
                 const snapshot = buildAnalysisSnapshot(bars);
                 if (!snapshot.ready) throw new Error(snapshot.reason ?? 'Indicator evidence is not ready.');
-                return { timeframe, snapshot, error: null as string | null };
+                outcomes.push({ timeframe, snapshot, error: null });
               } catch (error) {
                 const detail = controller.signal.aborted
                   ? 'History request timed out after 15 seconds.'
                   : error instanceof Error ? error.message : 'Provider history unavailable.';
-                return { timeframe, snapshot: null, error: detail };
+                outcomes.push({ timeframe, snapshot: null, error: detail });
               } finally {
                 window.clearTimeout(timeout);
               }
-            }));
+            }
             const snapshots = Object.fromEntries(outcomes.flatMap(item =>
               item.snapshot ? [[item.timeframe, item.snapshot]] : [],
             ));
