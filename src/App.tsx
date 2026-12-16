@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createChartGrid } from 'openalgo-charts/widget';
 import type { User } from '@supabase/supabase-js';
 import { AccountPanel } from './components/AccountPanel';
+import { PatternIntelligencePanel } from './components/PatternIntelligencePanel';
 import { supabaseClient } from './feeds/supabase-client';
 import { SupabaseCandleBridge, type CandleArchiveState } from './feeds/supabase-candle-bridge';
 import { loadLatestLiveAnalysisReports, saveLiveAnalysisReport, type LiveAnalysisReportInput } from './feeds/market-analysis-reports';
@@ -123,8 +124,15 @@ export default function App() {
   }, [timeframePreset,fastContextTimeframe,fastExecutionTimeframe,slowContextTimeframe,slowSetupTimeframe]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'pine' | 'research'>('terminal');
+  const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'patterns' | 'pine' | 'research'>(() => new URLSearchParams(window.location.search).get('module') === 'patterns' ? 'patterns' : 'terminal');
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
+  const [pivotDisplayPeriod, setPivotDisplayPeriod] = useState('OPERATIVE');
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (activeWorkspace === 'patterns') url.searchParams.set('module', 'patterns');
+    else url.searchParams.delete('module');
+    window.history.replaceState({}, '', url);
+  }, [activeWorkspace]);
   const [scannerRows, setScannerRows] = useState<MarketScanRow[]>([]);
   const [marketCatalogue, setMarketCatalogue] = useState<Array<{symbol:string;name:string;market:Exclude<ScannerMarket,'ALL'>;provider:string;assetClass:string}>>([
     {symbol:'BTCUSD',name:'Bitcoin / US Dollar',market:'CRYPTO',provider:'BiQuote',assetClass:'Crypto Spot'},
@@ -978,6 +986,7 @@ export default function App() {
       <button className={activeWorkspace === 'terminal' ? 'active' : ''} onClick={() => setActiveWorkspace('terminal')}>MARKET TERMINAL</button>
       <button className={activeWorkspace === 'analysis' ? 'active' : ''} onClick={() => setActiveWorkspace('analysis')}>LIVE ANALYSIS</button>
       <button className={activeWorkspace === 'scanner' ? 'active' : ''} onClick={() => setActiveWorkspace('scanner')}>MARKET SCANNER</button>
+      <button className={activeWorkspace === 'patterns' ? 'active' : ''} onClick={() => setActiveWorkspace('patterns')}>SIGNAL INTELLIGENCE</button>
       <button className={activeWorkspace === 'pine' ? 'active' : ''} onClick={() => setActiveWorkspace('pine')}>PINE LAB</button>
       <button className={activeWorkspace === 'research' ? 'active' : ''} onClick={() => setActiveWorkspace('research')}>RESEARCH LAB</button>
     </nav>
@@ -1121,20 +1130,38 @@ export default function App() {
           {pivotMapError && <p className="analysis-warning">{pivotMapError}</p>}
           {pivotMap?.ready && <>
             <p className="confluence-reason">Reference bias: {(pivotMap.bias ?? 'UNASSESSED').replaceAll('_',' ')} · operative source: {pivotMap.primaryPeriod ?? 'NOT SET'} · {pivotMap.convention}</p>
-            <div className="pivot-level-grid">
-              <div><strong>OPERATIVE · {pivotMap.primaryPeriod ?? 'WAIT'}</strong>
-                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===pivotMap.primaryPeriod&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
-              </div>
-              {Object.keys(pivotMap.intradaySources ?? {}).filter((timeframe)=>('INTRADAY_'+timeframe.toUpperCase())!==pivotMap.primaryPeriod).map((timeframe)=><div key={timeframe}><strong>{timeframe.toUpperCase()} CONTEXT · CLOSED BAR</strong>
-                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===('INTRADAY_'+timeframe.toUpperCase())&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
-              </div>)}
-              <div><strong>DAILY CONTEXT · {pivotMap.daily?.sourcePeriod ?? 'UNAVAILABLE'}</strong>
-                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period==='DAILY'&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
-              </div>
-              <div><strong>WEEKLY CONTEXT · {pivotMap.weekly?.sourcePeriod ?? 'UNAVAILABLE'}</strong>
-                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period==='WEEKLY'&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
-              </div>
-            </div>
+            {(() => {
+              const primary = pivotMap.primaryPeriod ?? '';
+              const optionalPeriods = [...new Set([
+                ...Object.keys(pivotMap.intradaySources ?? {}).map((timeframe) => 'INTRADAY_' + timeframe.toUpperCase()),
+                'DAILY', 'WEEKLY',
+              ])].filter((period) => pivotMap.levels.some((level) => level.period === period));
+              const selected = pivotDisplayPeriod === 'OPERATIVE' ? primary
+                : optionalPeriods.includes(pivotDisplayPeriod) ? pivotDisplayPeriod : primary;
+              const order = ['P', 'S1', 'R1', 'S2', 'R2', 'S3', 'R3', 'S4', 'R4'];
+              const families = ['CLASSIC', 'FIBONACCI', 'CAMARILLA', 'WOODIE', 'DEMARK'];
+              return <div className="pivot-period-view">
+                <div className="pivot-period-tabs" role="group" aria-label="Pivot period selector">
+                  <button className={pivotDisplayPeriod === 'OPERATIVE' ? 'active' : ''} onClick={() => setPivotDisplayPeriod('OPERATIVE')}>OPERATIVE · {primary.replace('INTRADAY_', '') || '—'}</button>
+                  {optionalPeriods.filter((period) => period !== primary).map((period) =>
+                    <button key={period} className={pivotDisplayPeriod === period ? 'active' : ''} onClick={() => setPivotDisplayPeriod(period)}>{period.replace('INTRADAY_', '').replace('DAILY', '1D DAILY').replace('WEEKLY', '1W WEEKLY')}</button>
+                  )}
+                </div>
+                <div className="pivot-family-grid">
+                  {families.map((family) => {
+                    const rows = pivotMap.levels.filter((level) => level.period === selected && level.family === family)
+                      .slice().sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+                    return <article className="pivot-family-card" key={family}>
+                      <strong>{family}</strong>
+                      {rows.length ? <div className="pivot-family-levels">
+                        {rows.map((level) => <span key={level.name}><small>{level.name}</small><b>{formatMetric(level.price, 8)}</b></span>)}
+                      </div> : <p className="analysis-muted">No verified levels for this period.</p>}
+                    </article>;
+                  })}
+                </div>
+                <p className="analysis-footnote">Showing {selected.replace('INTRADAY_', '') || 'operative'} levels only. Switch periods to compare sources without compressing every timeframe into one panel.</p>
+              </div>;
+            })()}
             <div className="pivot-overlap-list"><strong>MULTI-PERIOD / FAMILY CONFLUENCE</strong>
               {pivotMap.zones.length ? pivotMap.zones.map((zone,index)=><span key={index}>{zone.levels.map((level)=>(level.period+' '+level.family+' '+level.name)).join(' + ')} · {formatMetric(zone.low)}–{formatMetric(zone.high)}</span>) : <span>No cross-period level overlap within the configured 0.05% tolerance.</span>}
             </div>
@@ -1217,7 +1244,7 @@ export default function App() {
         <div className="scanner-control-group" aria-label="Signal filter">{(['ALL','ALIGNED','WAIT','BULLISH','BEARISH'] as ScannerFilter[]).map((value) => <button key={value} className={scannerFilter === value ? 'active' : ''} onClick={() => setScannerFilter(value)}>{value}</button>)}</div>
         <div className="scanner-control-group" aria-label="Timeframe readiness filter">{(['ALL','4h','1h','15m','5m'] as ScannerTimeframe[]).map((value) => <button key={value} className={scannerTimeframe === value ? 'active' : ''} onClick={() => setScannerTimeframe(value)}>{value.toUpperCase()}</button>)}</div>
       </div>
-      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{selectedScanSymbols.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
+      <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{selectedScanSymbols.length}</b></span><span>ALIGNED CONTEXT <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
       {scannerError && <p className="analysis-warning">{scannerError}</p>}
       <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
         {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))&&(scannerTimeframe==='ALL'||row.timeframes.some(frame=>frame.timeframe===scannerTimeframe&&frame.ready))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small>{row.error&&<small className="scanner-error-detail">{row.error}</small>}</td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td><strong>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</strong><small>{row.evidenceLabel}</small></td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span><small title={row.reason}>{row.reason}</small></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
@@ -1226,7 +1253,19 @@ export default function App() {
       <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the selected maximum of 12 instruments. BiQuote catalogue entries are candidates, not proof that every timeframe has usable history; unsupported or unavailable histories remain DATA ERROR / WAIT.</p>
     </section>}
 
-        {activeWorkspace === 'pine' && <section className="workspace-panel">
+        <PatternIntelligencePanel
+      client={supabaseClient}
+      userId={archiveUser?.id ?? null}
+      symbol={symbol}
+      symbols={selectedScanSymbols}
+      tradingStyle={timeframePreset === 'fast' ? 'FAST_SCALPING' : timeframePreset === 'slow' ? 'SLOWER_INTRADAY' : 'CLASSIC_INTRADAY'}
+      executionTimeframe={presetConfig.frames.at(-1) ?? '5m'}
+      pivotSignal={pivotSignal}
+      active={activeWorkspace === 'patterns'}
+      onSelectSymbol={chooseSymbol}
+    />
+
+    {activeWorkspace === 'pine' && <section className="workspace-panel">
       <div className="section-heading"><div><span className="eyebrow">PINE SCRIPT-COMPATIBLE RUNTIME</span><h1>Pine Lab</h1></div><span className="muted">{pineStatus}</span></div>
       <p className="workspace-copy">Run a supported indicator against the active chart's current BiQuote candles. Results are computed locally in a worker to keep the chart responsive. This is not a hardened security sandbox; only run scripts you trust. Chart overlays, inputs and live recalculation are the next integration stage.</p>
       <label className="editor-label" htmlFor="pine-source">SCRIPT SOURCE</label>
