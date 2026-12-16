@@ -61,7 +61,7 @@ export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
     marketState: typeof raw.marketState === 'string' ? raw.marketState : 'unknown',
     stale: raw.stale === true, quoteAgeSeconds };
 }
-const HISTORY_REQUEST_TIMEOUT_MS = 12_000;
+const HISTORY_REQUEST_TIMEOUT_MS = 7_000;
 
 export async function getHistoryJson<T>(url: string, externalSignal?: AbortSignal, timeoutMs = HISTORY_REQUEST_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
