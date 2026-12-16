@@ -613,7 +613,9 @@ export default function App() {
         const secondsByTimeframe: Record<string, number> = {
           '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,
         };
-        const intradayBarsByTimeframe: Record<string, typeof intradayResults[number][1]> = {};
+        const intradayBarsByTimeframe: Record<string, Array<{
+          time:number;open:number;high:number;low:number;close:number;isClosed?:boolean;
+        }>> = {};
         const unavailable: string[] = [];
         for (const [timeframe, bars] of intradayResults) {
           const quality = currentFeed.getDataQuality(symbol, timeframe as CandleInterval);
@@ -1123,6 +1125,9 @@ export default function App() {
               <div><strong>OPERATIVE · {pivotMap.primaryPeriod ?? 'WAIT'}</strong>
                 {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===pivotMap.primaryPeriod&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
               </div>
+              {Object.keys(pivotMap.intradaySources ?? {}).filter((timeframe)=>('INTRADAY_'+timeframe.toUpperCase())!==pivotMap.primaryPeriod).map((timeframe)=><div key={timeframe}><strong>{timeframe.toUpperCase()} CONTEXT · CLOSED BAR</strong>
+                {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period===('INTRADAY_'+timeframe.toUpperCase())&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
+              </div>)}
               <div><strong>DAILY CONTEXT · {pivotMap.daily?.sourcePeriod ?? 'UNAVAILABLE'}</strong>
                 {(['CLASSIC','FIBONACCI','CAMARILLA','WOODIE','DEMARK'] as const).map((family)=><span key={family}>{family}<b>{pivotMap.levels.filter((level)=>level.period==='DAILY'&&level.family===family).map((level)=>level.name+' '+formatMetric(level.price)).join(' · ') || '—'}</b></span>)}
               </div>
