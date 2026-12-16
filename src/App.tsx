@@ -749,12 +749,31 @@ export default function App() {
               const controller = new AbortController();
               const timeout = window.setTimeout(() => controller.abort(), 15000);
               try {
-                const bars = await currentFeed.getBars({
+                const bars = await currentFeed.getClosedBars({
                   symbol: scanSymbol, exchange: provider, interval: timeframe,
                   countBack: 250, noCache: true, signal: controller.signal,
                 });
-                if (!bars.length) throw new Error('Provider returned no candles.');
-                return { timeframe, snapshot: buildAnalysisSnapshot(bars), error: null as string | null };
+                const quality = currentFeed.getDataQuality(scanSymbol, timeframe);
+                const seconds: Record<string, number> = {
+                  '1m':60, '5m':300, '15m':900, '30m':1800,
+                  '1h':3600, '4h':14400, '1d':86400,
+                };
+                const latestTime = bars.at(-1)?.time ?? 0;
+                const age = Date.now() / 1000 - latestTime;
+                const qualityReady = quality?.quality === 'GOOD' &&
+                  quality.gaps === 0 && quality.rejected === 0 && quality.duplicates === 0;
+                if (!bars.length) throw new Error('Provider returned no explicitly confirmed closed candles.');
+                if (!bars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true)) {
+                  throw new Error('Provider close confirmation missing.');
+                }
+                if (!qualityReady) throw new Error(`Candle quality ${quality?.quality ?? 'UNASSESSED'} (gaps ${quality?.gaps ?? 'unknown'}, rejected ${quality?.rejected ?? 'unknown'}, duplicates ${quality?.duplicates ?? 'unknown'}).`);
+                if (bars.length < 52) throw new Error(`Only ${bars.length}/52 minimum closed candles available.`);
+                if (!latestTime || age < -60 || age > (seconds[timeframe] ?? 0) * 3) {
+                  throw new Error(`Latest closed candle is stale or future-dated (${Number.isFinite(age) ? Math.round(age) + 's' : 'unknown'} old).`);
+                }
+                const snapshot = buildAnalysisSnapshot(bars);
+                if (!snapshot.ready) throw new Error(snapshot.reason ?? 'Indicator evidence is not ready.');
+                return { timeframe, snapshot, error: null as string | null };
               } catch (error) {
                 const detail = controller.signal.aborted
                   ? 'History request timed out after 15 seconds.'
@@ -1098,7 +1117,7 @@ export default function App() {
       <div className="scanner-summary"><span>UNIVERSE <b>{scannerRows.length}/{selectedScanSymbols.length}</b></span><span>QUALIFIED <b>{scannerRows.filter(row=>row.state==='ALIGNED').length}</b></span><span>WAIT / DATA <b>{scannerRows.filter(row=>row.state!=='ALIGNED').length}</b></span><span>UPDATED <b>{scannerUpdatedAt ? new Date(scannerUpdatedAt).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—'}</b></span><button className="scanner-refresh" disabled={scannerBusy} onClick={() => window.dispatchEvent(new Event('silent-core-scan'))}>SCAN NOW</button></div>
       {scannerError && <p className="analysis-warning">{scannerError}</p>}
       <div className="scanner-table-wrap"><table className="scanner-table"><thead><tr><th>RANK</th><th>INSTRUMENT</th><th>MARKET</th><th>BIAS</th><th>4H</th><th>1H</th><th>15M</th><th>5M</th><th>EVIDENCE</th><th>STATUS</th><th></th></tr></thead><tbody>
-        {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))&&(scannerTimeframe==='ALL'||row.timeframes.some(frame=>frame.timeframe===scannerTimeframe&&frame.ready))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small>{row.error&&<small className="scanner-error-detail">{row.error}</small>}</td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
+        {scannerRows.filter(row=>(scannerMarket==='ALL'||row.market===scannerMarket)&&(scannerFilter==='ALL'||(scannerFilter==='ALIGNED'&&row.state==='ALIGNED')||(scannerFilter==='WAIT'&&row.state!=='ALIGNED')||(scannerFilter==='BULLISH'&&row.direction==='bullish')||(scannerFilter==='BEARISH'&&row.direction==='bearish'))&&(scannerTimeframe==='ALL'||row.timeframes.some(frame=>frame.timeframe===scannerTimeframe&&frame.ready))).map((row,index)=><tr key={row.symbol}><td>{row.state==='ALIGNED'?index+1:'—'}</td><td><strong>{row.symbol}</strong><small>{row.provider}</small>{row.error&&<small className="scanner-error-detail">{row.error}</small>}</td><td>{row.market}</td><td>{row.direction.toUpperCase()}</td>{row.timeframes.map((frame)=><td key={frame.timeframe}>{frame.ready?frame.direction.toUpperCase():'WAIT'}</td>)}<td><strong>{row.evidencePercent===null?'—':row.evidencePercent+'%'}</strong><small>{row.evidenceLabel}</small></td><td><span className={row.state==='ALIGNED'?'scanner-qualified':'scanner-wait'}>{row.state==='ALIGNED'?'ALIGNED':row.error?'DATA ERROR':'WAIT'}</span><small title={row.reason}>{row.reason}</small></td><td><button className="scanner-open" onClick={()=>{chooseSymbol(row.symbol);setActiveWorkspace('terminal');}}>OPEN CHART</button></td></tr>)}
       </tbody></table></div>
       {!scannerRows.length && <p className="analysis-muted">Waiting for the first provider scan…</p>}
       <p className="analysis-footnote">Scanner output is an evidence-agreement index, not a probability of profit. ALIGNED means the Checkpoint 7 rules passed; it is not an entry instruction. Data errors and missing timeframes remain WAIT. Coverage is limited to the selected maximum of 12 instruments. BiQuote catalogue entries are candidates, not proof that every timeframe has usable history; unsupported or unavailable histories remain DATA ERROR / WAIT.</p>
