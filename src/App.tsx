@@ -590,32 +590,44 @@ export default function App() {
       setPivotMap(null);
       setPivotMapError(null);
       try {
-        const [dailyResult, operativeBars] = await Promise.all([
+        const pivotFrames = ['1m','5m','15m','30m','1h','4h'] as const;
+        const [dailyResult, intradayResults] = await Promise.all([
           currentFeed.getClosedBars({
             symbol, exchange: providerForSymbol(symbol), interval: '1d',
             countBack: 90, noCache: true,
           }).catch(() => []),
-          currentFeed.getClosedBars({
-            symbol, exchange: providerForSymbol(symbol), interval: presetConfig.pivotTimeframe as CandleInterval,
-            countBack: 250, noCache: true,
-          }),
+          Promise.all(pivotFrames.map(async (timeframe) => {
+            try {
+              const bars = await currentFeed.getClosedBars({
+                symbol, exchange: providerForSymbol(symbol),
+                interval: timeframe as CandleInterval, countBack: 250, noCache: true,
+              });
+              return [timeframe, bars] as const;
+            } catch {
+              return [timeframe, []] as const;
+            }
+          })),
         ]);
         if (!alive) return;
-        const operativeQuality = currentFeed.getDataQuality(symbol, presetConfig.pivotTimeframe as CandleInterval);
-        if (operativeQuality?.quality !== 'GOOD' || operativeQuality.gaps !== 0 ||
-            operativeQuality.rejected !== 0 || operativeQuality.duplicates !== 0) {
-          throw new Error(`Operative ${presetConfig.pivotTimeframe} pivot source quality is ${operativeQuality?.quality ?? 'UNASSESSED'} (gaps ${operativeQuality?.gaps ?? 'unknown'}, rejected ${operativeQuality?.rejected ?? 'unknown'}, duplicates ${operativeQuality?.duplicates ?? 'unknown'}).`);
-        }
-        if (operativeBars.length < 15 || !operativeBars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true)) {
-          throw new Error(`Only ${operativeBars.length}/15 verified closed ${presetConfig.pivotTimeframe} candles are available for the operative pivot map.`);
-        }
         const asOf = Date.now() / 1000;
         const secondsByTimeframe: Record<string, number> = {
           '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400,
         };
-        const operativeAge = asOf - (operativeBars.at(-1)?.time ?? 0);
-        if (operativeAge > (secondsByTimeframe[presetConfig.pivotTimeframe] ?? 900) * 4 || operativeAge < -60) {
-          throw new Error(`Latest closed ${presetConfig.pivotTimeframe} pivot candle is stale or future-dated.`);
+        const intradayBarsByTimeframe: Record<string, typeof intradayResults[number][1]> = {};
+        const unavailable: string[] = [];
+        for (const [timeframe, bars] of intradayResults) {
+          const quality = currentFeed.getDataQuality(symbol, timeframe as CandleInterval);
+          const latestAge = asOf - (bars.at(-1)?.time ?? 0);
+          const trusted = quality?.quality === 'GOOD' && quality.gaps === 0 &&
+            quality.rejected === 0 && quality.duplicates === 0 &&
+            bars.length >= 15 && bars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true) &&
+            latestAge <= (secondsByTimeframe[timeframe] ?? 900) * 4 && latestAge >= -60;
+          if (trusted) intradayBarsByTimeframe[timeframe] = bars;
+          else unavailable.push(timeframe);
+        }
+        const operativeBars = intradayBarsByTimeframe[presetConfig.pivotTimeframe];
+        if (!operativeBars) {
+          throw new Error(`The operative ${presetConfig.pivotTimeframe} pivot source failed candle-quality, closed-bar, history-depth or freshness checks. Other periods cannot replace it.`);
         }
         let trustedDailyBars: typeof dailyResult = [];
         const dailyQuality = currentFeed.getDataQuality(symbol, '1d');
@@ -629,7 +641,7 @@ export default function App() {
           trustedDailyBars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
           asOf,
           {
-            intradayBars: operativeBars as Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>,
+            intradayBarsByTimeframe: intradayBarsByTimeframe as Record<string, Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>>,
             intradayTimeframe: presetConfig.pivotTimeframe,
             currentPrice: operativeBars.at(-1)?.close,
             minimumWeeklyCandles: /^(BTC|ETH|SOL)/i.test(symbol) ? 7 : 5,
@@ -637,8 +649,12 @@ export default function App() {
         );
         if (!alive) return;
         setPivotMap(result);
-        if (result.reason) setPivotMapError(result.reason);
-        else if (!result.ready) setPivotMapError('Style-matched pivot source is not ready.');
+        const missing = [
+          ...unavailable.map((timeframe) => timeframe + ' unavailable or not verified'),
+          ...(!dailyTrusted ? ['daily context unavailable'] : []),
+          ...(result.weekly ? [] : ['weekly context unavailable or incomplete']),
+        ];
+        setPivotMapError(missing.length ? 'Optional confluence periods: ' + missing.join(' · ') + '.' : null);
       } catch (error) {
         if (!alive) return;
         setPivotMap(null);
