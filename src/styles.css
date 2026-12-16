@@ -521,3 +521,61 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .status-label{font-size:8px}
   .install-button{padding:7px 8px;font-size:8px}
 }
+
+
+/* Mobile-first shell: off-canvas workspace drawer and no page-level horizontal rails. */
+html,body,#root{width:100%;min-width:320px;max-width:100%;overflow-x:hidden}
+.app-shell{width:100%;max-width:1600px;min-width:0;overflow-x:clip}
+.topbar{position:sticky;top:0;z-index:80;min-width:0;gap:10px}
+.drawer-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:7px 10px;border:1px solid rgba(132,169,198,.3);border-radius:9px;background:#122337;color:#d8e8f5;font-size:17px}
+.drawer-toggle small{font-size:8px;font-weight:800;letter-spacing:.1em}
+.drawer-backdrop{position:fixed;inset:0;z-index:110;background:rgba(2,7,13,.68);backdrop-filter:blur(3px)}
+.navigation-drawer{position:fixed;z-index:111;inset:0 auto 0 0;width:min(310px,86vw);padding:calc(16px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;background:linear-gradient(180deg,#101e2d,#09121d);border-right:1px solid rgba(139,174,203,.22);box-shadow:22px 0 60px rgba(0,0,0,.48);transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility .22s;overscroll-behavior:contain}
+.navigation-drawer.is-open{transform:translateX(0);visibility:visible}
+.drawer-heading{display:flex;align-items:center;justify-content:space-between;padding:8px 5px 16px;border-bottom:1px solid rgba(139,174,203,.17)}
+.drawer-heading>div{display:grid;gap:5px}.drawer-heading strong{font-size:14px;letter-spacing:.16em;color:#eaf3fa}.drawer-heading span{font-size:9px;letter-spacing:.18em;color:#7f98ae}
+.drawer-heading>button{width:36px;height:36px;border:1px solid #344b60;border-radius:9px;background:#152638;color:#dce9f4;font-size:24px;line-height:1}
+.drawer-links{display:grid;gap:7px}.drawer-links button{display:flex;align-items:center;gap:13px;width:100%;min-height:48px;padding:0 13px;border:1px solid transparent;border-radius:10px;background:transparent;color:#a8bbcc;text-align:left;font-size:11px;font-weight:750;letter-spacing:.07em}
+.drawer-links button span{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:rgba(115,155,187,.1);color:#a8c6dc;font-size:17px}
+.drawer-links button.active{border-color:rgba(117,171,203,.34);background:linear-gradient(100deg,rgba(41,83,113,.48),rgba(20,44,64,.55));color:#e7f3fb}
+.drawer-links button.active span{background:rgba(112,177,183,.16);color:#9bd6c7}
+.drawer-footer{display:grid;grid-template-columns:9px 1fr;align-items:center;gap:7px;margin-top:auto;padding:13px;border:1px solid rgba(139,174,203,.15);border-radius:10px;background:rgba(3,10,17,.35);color:#a6b9ca;font-size:9px;letter-spacing:.08em}
+.drawer-footer small{grid-column:2;color:#71899e;font-size:9px;letter-spacing:0}
+.workspace-nav{display:none!important}
+.watchlist-filters{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+.watchlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:7px;overflow:visible;max-width:100%;padding:10px 0}
+.watchlist button{min-width:0;white-space:nowrap;text-align:center}
+.intervals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;overflow:visible}
+.intervals button{min-width:0;padding:9px 5px;white-space:nowrap}
+.chart-heading{align-items:flex-start;flex-direction:column}
+.chart-host{width:100%;min-width:0;max-width:100%;height:clamp(340px,58vh,650px);min-height:320px;overflow:hidden}
+.chart-host .oac-grid{width:100%;max-width:100%;min-width:0}
+.chart-host .oac-grid__bar{max-width:100%;overflow-x:hidden;overflow-y:hidden;flex-wrap:wrap;height:auto;min-height:34px}
+.market-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:14px 0}
+.market-strip>div{min-width:0}.market-strip strong{overflow-wrap:anywhere;font-size:clamp(12px,3.5vw,15px)}
+.workspace-panel{min-width:0;padding:clamp(13px,3vw,22px)}
+.workspace-copy{font-size:12px}
+@media(max-width:700px){
+ .app-shell{padding:0 12px calc(22px + env(safe-area-inset-bottom))}
+ .topbar{height:auto;min-height:62px;padding:8px 0;align-items:center}
+ .brand{gap:8px;min-width:0}.brand-mark{width:34px;height:34px;flex:0 0 34px}.brand strong{font-size:11px}.brand small{font-size:7px;letter-spacing:1px}
+ .header-actions{gap:6px;min-width:0}.header-actions .status-label{display:none}
+ .header-actions .install-button{padding:8px 7px;font-size:7px;letter-spacing:.04em;white-space:nowrap}
+ .header-actions .account-button{padding:8px 7px;font-size:7px;max-width:88px;overflow:hidden;text-overflow:ellipsis}
+ .drawer-toggle{min-height:34px;padding:5px 7px;font-size:15px}
+ .market-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .chart-heading{padding:13px;gap:10px}
+ .chart-heading h1{font-size:19px}
+ .chart-host{height:clamp(350px,56vh,570px);min-height:330px}
+ .feed-note{font-size:8px;overflow-wrap:anywhere}
+ .watchlist{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .watchlist-filters button{flex:1 1 calc(25% - 6px);min-width:0}
+}
+@media(max-width:390px){
+ .app-shell{padding-inline:9px}
+ .brand small{display:none}
+ .header-actions .install-button.update-button{display:none}
+ .market-strip{gap:11px}
+ .chart-host{height:52vh;min-height:320px}
+}
+@media(prefers-reduced-motion:reduce){.navigation-drawer{transition:none}}
