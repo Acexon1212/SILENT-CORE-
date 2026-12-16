@@ -164,8 +164,8 @@ export function PatternIntelligencePanel({
   }, [client, userId, symbol, symbols, tradingStyle]);
 
   useEffect(() => {
-    if (active && userId && !scanRows.length && !scanBusy) void runScan();
-  }, [active, userId, runScan, scanRows.length, scanBusy]);
+    if (active && userId) void runScan();
+  }, [active, userId, runScan]);
 
   const activeResult = scanRows.find((row) => row.symbol === symbol)?.result ?? null;
   const activeScanError = scanRows.find((row) => row.symbol === symbol)?.error ?? null;
