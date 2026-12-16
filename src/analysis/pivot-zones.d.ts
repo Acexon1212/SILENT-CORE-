@@ -31,6 +31,10 @@ export interface PivotMapResult {
     timeframe:string|null;sourceTime:number;sourceOpen:number;
     sourceHigh:number;sourceLow:number;sourceClose:number;
   }|null;
+  intradaySources?:Record<string,{
+    timeframe:string;sourceTime:number;sourceOpen:number;
+    sourceHigh:number;sourceLow:number;sourceClose:number;
+  }>;
   levels:PivotMapLevel[]; zones:PivotOverlapZone[];
 }
 export function buildPivotMap(
@@ -40,5 +44,8 @@ export function buildPivotMap(
     currentPrice?:number;overlapTolerancePct?:number;minimumWeeklyCandles?:number;
     intradayBars?:Array<{time:number;open:number;high:number;low:number;close:number;isClosed?:boolean}>;
     intradayTimeframe?:string;
+    intradayBarsByTimeframe?:Record<string,Array<{
+      time:number;open:number;high:number;low:number;close:number;isClosed?:boolean;
+    }>>;
   }
 ):PivotMapResult;
