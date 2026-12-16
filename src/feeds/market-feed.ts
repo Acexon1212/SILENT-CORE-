@@ -88,8 +88,12 @@ export class MultiProviderFeed implements DataFeed {
     let liveBars: Bar[];
     try {
       liveBars = await source.getBars(request);
-      if (liveBars.length) await this.cache.save(providerId, request.symbol, request.interval, liveBars)
-        .then(() => this.setCacheHealth()).catch((error: unknown) => this.setCacheHealth(error));
+      if (liveBars.length) {
+        // IndexedDB is an optional chart cache. Never hold the chart's history
+        // response open while a local persistence operation completes.
+        void this.cache.save(providerId, request.symbol, request.interval, liveBars)
+          .then(() => this.setCacheHealth()).catch((error: unknown) => this.setCacheHealth(error));
+      }
     } catch (error) {
       // Authoritative reconnect repairs must not silently fall back to stale
       // IndexedDB data; the chart needs to know the network refresh failed.
@@ -124,7 +128,10 @@ export class MultiProviderFeed implements DataFeed {
     const confirmedClosedBars = result.bars.filter(
       (bar) => (bar as BiQuoteBar).isClosed === true,
     ) as BiQuoteBar[];
-    await this.publishClosedBars(request.symbol, request.interval, confirmedClosedBars);
+    // Private archive publication is optional and must not block the chart.
+    // The provider response is already validated; archive latency or an offline
+    // Supabase session must not be mistaken for a market-history timeout.
+    void this.publishClosedBars(request.symbol, request.interval, confirmedClosedBars);
     const visibleBars = result.bars
       .filter((bar) => (request.from === undefined || bar.time >= request.from) &&
         (request.to === undefined || bar.time <= request.to))
