@@ -915,6 +915,24 @@ export default function App() {
     grid.current?.active().widget.setSymbol(nextSymbol, providerForSymbol(nextSymbol));
   }
   function chooseInterval(nextInterval: CandleInterval) { setInterval(nextInterval); setDataQuality(null); grid.current?.active().widget.setInterval(nextInterval); }
+
+  const preparePatternHistory = useCallback(async (market: string, timeframes: readonly CandleInterval[]) => {
+    if (!archiveUser) throw new Error('Sign in to SILENT CORE before preparing market history.');
+    const currentFeed = feed.current;
+    if (!currentFeed) throw new Error('The market data feed is not connected yet.');
+    const uniqueFrames = [...new Set(timeframes)];
+    const outcomes = await Promise.all(uniqueFrames.map(async (timeframe) => {
+      const bars = await currentFeed.getClosedBars({
+        symbol: market,
+        exchange: providerForSymbol(market),
+        interval: timeframe,
+        countBack: 500,
+        noCache: true,
+      });
+      return { timeframe, candles: bars.length };
+    }));
+    return outcomes;
+  }, [archiveUser?.id]);
   async function install() {
     if (!installPrompt) return;
     await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null);
@@ -1258,6 +1276,7 @@ export default function App() {
       userId={archiveUser?.id ?? null}
       symbol={symbol}
       symbols={selectedScanSymbols}
+      prepareHistory={preparePatternHistory}
       tradingStyle={timeframePreset === 'fast' ? 'FAST_SCALPING' : timeframePreset === 'slow' ? 'SLOWER_INTRADAY' : 'CLASSIC_INTRADAY'}
       executionTimeframe={presetConfig.frames.at(-1) ?? '5m'}
       pivotSignal={pivotSignal}
