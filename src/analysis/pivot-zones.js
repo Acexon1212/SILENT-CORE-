@@ -137,9 +137,11 @@ export function buildPivotMap(dailyBars, asOf, options = {}) {
   if (!ready) {
     let reason = 'No verified style-matched intraday pivot or complete daily/weekly pivot set is available.';
     if (intradayTimeframe && !intradaySource) reason = 'No provider-confirmed closed ' + intradayTimeframe + ' pivot source candle is available.';
-    else if (!intradayTimeframe && daily && !weeklyComplete) {
+    else if (!intradayTimeframe && daily && weekly && !weeklyComplete) {
       reason = 'Prior weekly pivot period has only ' + weekly.sourceCandleCount + '/' +
         minimumWeeklyCandles + ' daily candles; its high, low and close may be incomplete.';
+    } else if (!intradayTimeframe && (!daily || !weeklyComplete)) {
+      reason = 'Prior completed daily and weekly source periods are both required when no local intraday pivot set is supplied.';
     } else if (!bars.length && !intradaySource) reason = 'No valid provider-confirmed closed pivot source candles are available.';
     return {
       ready: false, reason, asOf, daily, weekly, intraday: null,
