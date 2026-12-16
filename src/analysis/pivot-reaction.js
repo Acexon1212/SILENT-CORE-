@@ -149,11 +149,12 @@ function scorePivotReaction(
   const familyAlignment = Math.min(1, localFamilies.size / 3) * 8;
   const intradayAlignment = Math.min(1, otherIntradayPeriods.size / 2) * 8;
   const macroAlignment = Math.min(1, macroPeriods.size / 2) * 4;
+  const reactionWeight = metadataAvailable ? 0.8 : 1.0;
   const scoreBreakdown = {
-    closed_candle_reaction: Math.round(reactionScore * 0.8 * 10) / 10,
-    operative_family_alignment: Math.round(familyAlignment * 10) / 10,
-    other_intraday_alignment: Math.round(intradayAlignment * 10) / 10,
-    daily_weekly_alignment: Math.round(macroAlignment * 10) / 10,
+    closed_candle_reaction: Math.round(reactionScore * reactionWeight * 10) / 10,
+    operative_family_alignment: metadataAvailable ? Math.round(familyAlignment * 10) / 10 : 0,
+    other_intraday_alignment: metadataAvailable ? Math.round(intradayAlignment * 10) / 10 : 0,
+    daily_weekly_alignment: metadataAvailable ? Math.round(macroAlignment * 10) / 10 : 0,
   };
   const score = Math.round(
     Object.values(scoreBreakdown).reduce((sum, value) => sum + value, 0) * 10,
@@ -171,8 +172,9 @@ function scorePivotReaction(
     methodology: (
       'Heuristic score: 80% closed-candle reaction (excursion, rejection, reclaim, ' +
       'commitment, efficiency) plus up to 20 points for distinct operative pivot families, ' +
-      'other intraday periods and daily/weekly context. Other periods cannot trigger an entry. ' +
-      'Not a probability or backtested win rate.'
+      'other intraday periods and daily/weekly context when period metadata is available. ' +
+      'Other periods cannot trigger an entry. Without period metadata, only the local ' +
+      'reaction score is reported. Not a probability or backtested win rate.'
     ),
   };
 }
