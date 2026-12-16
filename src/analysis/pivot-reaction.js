@@ -84,7 +84,9 @@ function volumeConfirmation(bars, reliable) {
   };
 }
 
-function scorePivotReaction(bars, zone, direction, volatility) {
+function scorePivotReaction(
+  bars, zone, direction, volatility, levels = [], primaryPeriod = null,
+) {
   const latest = bars.at(-1);
   const range = Math.max(latest.high - latest.low, 1e-12);
   const body = Math.abs(latest.close - latest.open);
@@ -118,15 +120,60 @@ function scorePivotReaction(bars, zone, direction, volatility) {
     confirmation_commitment: Math.round(commitment * 10) / 10,
     candle_efficiency: Math.round(efficiency * 10) / 10,
   };
-  const score = Math.round((
+  const reactionScore = (
     excursion * 0.15 + rejection * 0.25 + failure * 0.20 +
     commitment * 0.25 + efficiency * 0.15
-  ) * 10) / 10;
+  );
+
+  // Independent timeframe/family confluence is a separate, capped layer.
+  // It can strengthen or leave unchanged the local reaction score, but it
+  // cannot trigger a setup without the selected operative-period reaction.
+  const metadataAvailable = Boolean(primaryPeriod) && levels.some((row) => row.period);
+  const contextRadius = Math.max(volatility * 3, Math.abs(latest.close) * 0.001);
+  const localFamilies = new Set(
+    zone.levels.map((row) => row.family).filter((family) => typeof family === 'string'),
+  );
+  const otherIntradayPeriods = new Set();
+  const macroPeriods = new Set();
+  if (metadataAvailable) {
+    for (const row of levels) {
+      if (!finite(row.price) || Math.abs(row.price - latest.close) > contextRadius) continue;
+      const supportsDirection = bullish ? row.price < latest.close : row.price > latest.close;
+      if (!supportsDirection) continue;
+      const period = String(row.period ?? '');
+      if (period === primaryPeriod) continue;
+      if (period.startsWith('INTRADAY_')) otherIntradayPeriods.add(period);
+      else if (period === 'DAILY' || period === 'WEEKLY') macroPeriods.add(period);
+    }
+  }
+  const familyAlignment = Math.min(1, localFamilies.size / 3) * 8;
+  const intradayAlignment = Math.min(1, otherIntradayPeriods.size / 2) * 8;
+  const macroAlignment = Math.min(1, macroPeriods.size / 2) * 4;
+  const scoreBreakdown = {
+    closed_candle_reaction: Math.round(reactionScore * 0.8 * 10) / 10,
+    operative_family_alignment: Math.round(familyAlignment * 10) / 10,
+    other_intraday_alignment: Math.round(intradayAlignment * 10) / 10,
+    daily_weekly_alignment: Math.round(macroAlignment * 10) / 10,
+  };
+  const score = Math.round(
+    Object.values(scoreBreakdown).reduce((sum, value) => sum + value, 0) * 10,
+  ) / 10;
   return {
     score,
     state: score >= 80 ? 'STRONG' : score >= 65 ? 'QUALIFIED' : score >= 55 ? 'WATCH' : 'WEAK',
     components,
-    methodology: 'Heuristic closed-candle pivot-reaction score; not a probability or backtested win rate.',
+    confluence: {
+      operative_families: [...localFamilies].sort(),
+      other_intraday_periods: [...otherIntradayPeriods].sort(),
+      macro_periods: [...macroPeriods].sort(),
+      score_breakdown: scoreBreakdown,
+    },
+    methodology: (
+      'Heuristic score: 80% closed-candle reaction (excursion, rejection, reclaim, ' +
+      'commitment, efficiency) plus up to 20 points for distinct operative pivot families, ' +
+      'other intraday periods and daily/weekly context. Other periods cannot trigger an entry. ' +
+      'Not a probability or backtested win rate.'
+    ),
   };
 }
 
@@ -238,7 +285,9 @@ export function analyzePivotReaction(input) {
     reason: 'Price reached an operative pivot zone, but no closed-candle bounce or breakout-retest trigger is confirmed.',
   };
 
-  const pivotScore = scorePivotReaction(bars, zone, direction, volatility);
+  const pivotScore = scorePivotReaction(
+    bars, zone, direction, volatility, levels, primaryPeriod,
+  );
   const minimumPivotScore = finite(input.minimumPivotScore)
     ? clamp(input.minimumPivotScore, 0, 100) : 55;
   if (pivotScore.score < minimumPivotScore) return {
