@@ -864,7 +864,10 @@ export default function App() {
             }> = [];
             for (const timeframe of frames) {
               const controller = new AbortController();
-              const timeout = window.setTimeout(() => controller.abort(), 15000);
+              // Higher-timeframe OHLC history can take longer at the provider.
+              // Keep the scanner bounded while allowing 1H/4H requests more time.
+              const timeoutMs = timeframe === '4h' || timeframe === '1h' ? 30000 : 20000;
+              const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
               try {
                 const bars = await currentFeed.getClosedBars({
                   symbol: scanSymbol, exchange: provider, interval: timeframe,
@@ -893,7 +896,7 @@ export default function App() {
                 outcomes.push({ timeframe, snapshot, error: null });
               } catch (error) {
                 const detail = controller.signal.aborted
-                  ? 'History request timed out after 15 seconds.'
+                  ? `History request timed out after ${Math.round(timeoutMs / 1000)} seconds.`
                   : error instanceof Error ? error.message : 'Provider history unavailable.';
                 outcomes.push({ timeframe, snapshot: null, error: detail });
               } finally {
