@@ -142,11 +142,11 @@ test('distinct intraday and daily/weekly pivot periods strengthen the reaction s
     result.pivotScore.confluence.macro_periods,
     ['DAILY', 'WEEKLY'],
   );
-  assert.ok(result.pivotScore.scoreBreakdown.operative_family_alignment > 0);
-  assert.ok(result.pivotScore.scoreBreakdown.other_intraday_alignment > 0);
-  assert.ok(result.pivotScore.scoreBreakdown.daily_weekly_alignment > 0);
+  assert.ok(result.pivotScore.confluence.score_breakdown.operative_family_alignment > 0);
+  assert.ok(result.pivotScore.confluence.score_breakdown.other_intraday_alignment > 0);
+  assert.ok(result.pivotScore.confluence.score_breakdown.daily_weekly_alignment > 0);
   assert.equal(
-    Object.values(result.pivotScore.scoreBreakdown)
+    Object.values(result.pivotScore.confluence.score_breakdown)
       .reduce((total, value) => total + value, 0),
     result.pivotScore.score,
   );
