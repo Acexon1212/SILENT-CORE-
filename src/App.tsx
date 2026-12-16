@@ -968,7 +968,7 @@ export default function App() {
       ? `QUOTE STALE — no fresh provider update; last quote age ${liveQuoteHealth.ageSeconds}s.`
       : message;
 
-  return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' ? 'analysis-active' : ''}`}>
+  return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' || activeWorkspace === 'patterns' ? 'analysis-active' : ''}`}>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
       <div className="header-actions"><span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
