@@ -38,6 +38,18 @@ type PineRunMessage =
   | { ok: true; symbol: string; interval: string; bars: number; plots: Array<{name:string;latestValue:number|null;points:number;values:Array<{time:number;value:number|null}>}>; alerts:number; warnings:string[]; overlay:boolean }
   | { ok: false; error: string };
 
+type DeviceProfile = 'PHONE' | 'TABLET' | 'LAPTOP / DESKTOP';
+
+function detectDeviceProfile(): DeviceProfile {
+  const ua = navigator.userAgent || '';
+  const width = Math.max(window.innerWidth, document.documentElement.clientWidth || 0);
+  const isTabletUA = /iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isPhoneUA = /iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|BlackBerry/i.test(ua);
+  if (isTabletUA) return 'TABLET';
+  if (isPhoneUA || width <= 700) return 'PHONE';
+  return 'LAPTOP / DESKTOP';
+}
+
 function formatMetric(value: unknown, digits = 5): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—';
 }
@@ -130,6 +142,23 @@ export default function App() {
   const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'current'>('idle');
   const [activeWorkspace, setActiveWorkspace] = useState<'terminal' | 'analysis' | 'scanner' | 'patterns' | 'pine' | 'research'>(() => new URLSearchParams(window.location.search).get('module') === 'patterns' ? 'patterns' : 'terminal');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deviceProfile, setDeviceProfile] = useState<DeviceProfile>(() => detectDeviceProfile());
+  useEffect(() => {
+    let frame = 0;
+    const updateDeviceProfile = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => setDeviceProfile(detectDeviceProfile()));
+    };
+    window.addEventListener('resize', updateDeviceProfile, { passive: true });
+    window.addEventListener('orientationchange', updateDeviceProfile, { passive: true });
+    window.visualViewport?.addEventListener('resize', updateDeviceProfile, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', updateDeviceProfile);
+      window.removeEventListener('orientationchange', updateDeviceProfile);
+      window.visualViewport?.removeEventListener('resize', updateDeviceProfile);
+    };
+  }, []);
   useEffect(() => { if (!drawerOpen) return; const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setDrawerOpen(false); }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape); }, [drawerOpen]);
   const [analysisView, setAnalysisView] = useState<'all' | 'confluence' | 'technical' | 'institutional'>('all');
   const [pivotDisplayPeriod, setPivotDisplayPeriod] = useState('OPERATIVE');
@@ -1126,9 +1155,9 @@ export default function App() {
       ? `QUOTE STALE — no fresh provider update; last quote age ${liveQuoteHealth.ageSeconds}s.`
       : message;
 
-  return <main className={`app-shell ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' || activeWorkspace === 'patterns' ? 'analysis-active' : ''}`}>
+  return <main data-device={deviceProfile.toLowerCase().replace(/[^a-z]+/g, '-')} className={`app-shell device-${deviceProfile.toLowerCase().replace(/[^a-z]+/g, '-')} ${activeWorkspace === 'analysis' || activeWorkspace === 'scanner' || activeWorkspace === 'patterns' ? 'analysis-active' : ''}`}>
     <header className="topbar">
-      <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>
+      <div className="brand"><span className="brand-mark">SC</span><div><strong>SILENT CORE</strong><small>MARKET ANALYSIS TERMINAL</small></div></div>\n      <span className="device-profile" title="Automatically detected from device type and available viewport" aria-live="polite">{deviceProfile} MODE</span>
       <div className="header-actions">
         <button className="drawer-toggle" type="button" aria-label="Open navigation menu" aria-expanded={drawerOpen} aria-controls="sc-navigation-drawer" onClick={() => setDrawerOpen(true)}><span aria-hidden="true">☰</span><small>MENU</small></button>
         <span className={`status-dot ${visibleFeedState.toLowerCase()}`}></span><span className="status-label">{visibleFeedState}</span>
