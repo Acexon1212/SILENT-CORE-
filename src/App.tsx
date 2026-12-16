@@ -1299,6 +1299,7 @@ export default function App() {
       symbol={symbol}
       symbols={selectedScanSymbols}
       prepareHistory={preparePatternHistory}
+      feedReady={feedReady}
       tradingStyle={timeframePreset === 'fast' ? 'FAST_SCALPING' : timeframePreset === 'slow' ? 'SLOWER_INTRADAY' : 'CLASSIC_INTRADAY'}
       executionTimeframe={presetConfig.frames.at(-1) ?? '5m'}
       pivotSignal={pivotSignal}
