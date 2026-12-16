@@ -15,6 +15,7 @@ export type { MarketProviderId } from './provider-routing.js';
 type FeedStatus = 'connecting' | 'live' | 'reconnecting' | 'disconnected' | 'error';
 type StatusListener = (status: FeedStatus, detail?: string) => void;
 type ClosedCandleSink = (events: readonly ClosedCandleEvent[]) => void | Promise<void>;
+export type ArchiveBarReader = (request: BarsRequest) => Promise<Bar[]>;
 export type CacheHealth = { state: 'READY' | 'DEGRADED'; detail?: string };
 
 export class MultiProviderFeed implements DataFeed {
@@ -22,6 +23,7 @@ export class MultiProviderFeed implements DataFeed {
     private readonly onQuality?: (symbol: string, interval: string, report: BarQualityReport) => void,
     private readonly onCacheHealth?: (health: CacheHealth) => void,
     private readonly onClosedCandle?: ClosedCandleSink,
+    private readonly readArchivedBars?: ArchiveBarReader,
   ) {}
   private readonly biquote = new BiQuoteFeed();
   private readonly cache = new CandleCache();
@@ -99,8 +101,19 @@ export class MultiProviderFeed implements DataFeed {
       // IndexedDB data; the chart needs to know the network refresh failed.
       if (request.noCache) throw error;
       const cached = await this.readCache(providerId, request);
-      if (cached.length) {
-        const result = sanitizeBars(cached, request.interval, Date.now(), { symbol: request.symbol });
+      let archived: Bar[] = [];
+      if (this.readArchivedBars) {
+        try {
+          archived = await this.readArchivedBars(request);
+        } catch (archiveError) {
+          console.warn('[SILENT CORE] Authenticated candle archive fallback failed:', archiveError);
+        }
+      }
+      const fallback = new Map<number, Bar>();
+      for (const bar of cached) fallback.set(bar.time, bar);
+      for (const bar of archived) fallback.set(bar.time, bar);
+      if (fallback.size) {
+        const result = sanitizeBars([...fallback.values()], request.interval, Date.now(), { symbol: request.symbol });
         this.qualityReports.set(`${providerId}|${request.symbol.toUpperCase()}|${request.interval}`, result.report);
         this.onQuality?.(request.symbol, request.interval, result.report);
         if (result.bars.length) {
@@ -109,6 +122,8 @@ export class MultiProviderFeed implements DataFeed {
           this.lastBarTimes.set(key, tail.time);
           this.lastBars.set(key, tail);
         }
+        const sourceLabel = archived.length ? 'authenticated Supabase archive + local cache' : 'local IndexedDB cache';
+        this.setCacheHealth(new Error(`BiQuote history unavailable; showing verified closed candles from ${sourceLabel}. Live prices still depend on the provider stream.`));
         return result.bars;
       }
       throw error;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Bar, BarsRequest } from 'openalgo-charts';
 import { createChartGrid } from 'openalgo-charts/widget';
 import type { User } from '@supabase/supabase-js';
 import { AccountPanel } from './components/AccountPanel';
@@ -390,6 +391,39 @@ export default function App() {
     }, setCacheHealth, async (events) => {
       const bridge = archiveBridge.current;
       if (bridge) await bridge.publish(events);
+    }, async (request: BarsRequest): Promise<Bar[]> => {
+      // Read only this signed-in user's previously verified, explicitly closed
+      // candles. RLS remains the security boundary; owner_id is also scoped here.
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session?.user) return [];
+      let query = supabaseClient.from('market_candles')
+        .select('opened_at,open,high,low,close,volume,tick_volume,volume_source')
+        .eq('owner_id', session.user.id)
+        .eq('provider', providerForSymbol(request.symbol))
+        .eq('symbol', request.symbol.toUpperCase())
+        .eq('timeframe', request.interval)
+        .order('opened_at', { ascending: false })
+        .limit(Math.max(1, Math.min(request.countBack ?? 500, 1000)));
+      if (request.from !== undefined && Number.isFinite(request.from)) {
+        query = query.gte('opened_at', new Date(request.from * 1000).toISOString());
+      }
+      if (request.to !== undefined && Number.isFinite(request.to)) {
+        query = query.lte('opened_at', new Date(request.to * 1000).toISOString());
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []).map((row) => ({
+        time: Math.floor(Date.parse(row.opened_at) / 1000),
+        open: row.open,
+        high: row.high,
+        low: row.low,
+        close: row.close,
+        ...(row.volume !== null ? { volume: row.volume } : {}),
+        ...(row.tick_volume !== null ? { tickVolume: row.tick_volume } : {}),
+        volumeType: row.volume_source === 'PROVIDER_REPORTED' ? 'PROVIDER_REPORTED'
+          : row.tick_volume !== null ? 'TICK_COUNT' : 'UNAVAILABLE',
+        isClosed: true,
+      } as Bar)).filter((bar) => Number.isFinite(bar.time)).sort((a, b) => a.time - b.time);
     });
     feed.current = marketFeed;
     setFeedReady(true);
@@ -1135,7 +1169,7 @@ export default function App() {
           <span>Device network <b>{browserOnline ? 'ONLINE' : 'OFFLINE'}</b></span>
           <span>Browser storage <b>{storageInfo?.quota ? `${Math.round((storageInfo.usage ?? 0) / 1048576)} / ${Math.round(storageInfo.quota / 1048576)} MB` : 'UNAVAILABLE'}</b></span>
         </div> : <p>Quality is reported after historical candles load for the selected instrument and timeframe.</p>}
-        {cacheHealth?.state === 'DEGRADED' && <p>Local cache warning: {cacheHealth.detail ?? 'Storage is unavailable.'} Live data remains separate from cached data.</p>}
+        {cacheHealth?.state === 'DEGRADED' && <p>History fallback notice: {cacheHealth.detail ?? 'Local storage is unavailable.'} Cached or archived candles are historical evidence, not a live quote. Live updates remain dependent on the provider stream.</p>}
       </section>
     </section>
     <section className="indicator-categories">
