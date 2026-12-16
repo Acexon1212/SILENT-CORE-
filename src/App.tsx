@@ -624,7 +624,7 @@ export default function App() {
             quality.rejected === 0 && quality.duplicates === 0 &&
             bars.length >= 15 && bars.every((bar) => (bar as {isClosed?:boolean}).isClosed === true) &&
             latestAge <= (secondsByTimeframe[timeframe] ?? 900) * 4 && latestAge >= -60;
-          if (trusted) intradayBarsByTimeframe[timeframe] = bars;
+          if (trusted) intradayBarsByTimeframe[timeframe] = Array.from(bars);
           else unavailable.push(timeframe);
         }
         const operativeBars = intradayBarsByTimeframe[presetConfig.pivotTimeframe];
@@ -1142,7 +1142,7 @@ export default function App() {
           <div className="pivot-trade-plan">
             <div className="section-heading"><div><strong>PIVOT REACTION / TRADE PLAN</strong><span>{presetConfig.frames.at(-1)?.toUpperCase()} closed-candle execution</span></div><b>{pivotSignal?.state === 'SIGNAL' ? 'SIGNAL' : pivotSignal?.stage ?? 'WAIT'}</b></div>
             <p className="confluence-reason">{pivotSignal?.reason ?? 'Waiting for aligned context, valid pivot levels and execution candles.'}</p>
-            {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · {pivotSignal.setup.pivotPeriod ?? pivotMap.primaryPeriod} · families {pivotSignal.setup.pivotFamilies?.join(', ') ?? '—'} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
+            {pivotSignal?.setup && <p className="analysis-footnote">Setup: {pivotSignal.setup.type.replaceAll('_',' ')} · {pivotSignal.setup.pivotPeriod ?? pivotMap?.primaryPeriod ?? '—'} · families {pivotSignal.setup.pivotFamilies?.join(', ') ?? '—'} · zone {formatMetric(pivotSignal.setup.zoneLow)}–{formatMetric(pivotSignal.setup.zoneHigh)}</p>}
             {pivotSignal?.pivotScore && <p className="analysis-footnote">Pivot reaction score: {formatMetric(pivotSignal.pivotScore.score,1)}/100 · {pivotSignal.pivotScore.state} · {Object.entries(pivotSignal.pivotScore.components).map(([name,value])=>name.replaceAll('_',' ')+' '+formatMetric(value,1)).join(' · ')}. {pivotSignal.pivotScore.methodology}</p>}
             <div className="pivot-plan-grid" aria-live="polite">
               <span>ENTRY <b>{pivotSignal?.plan ? formatMetric(pivotSignal.plan.entry) : '—'}</b></span>
