@@ -126,7 +126,7 @@ export function buildPivotMap(dailyBars, asOf, options = {}) {
 
   const intradayBarsByTimeframe = options.intradayBarsByTimeframe &&
     typeof options.intradayBarsByTimeframe === 'object'
-    ? options.intradayBarsByTimeframe : {};
+    ? { ...options.intradayBarsByTimeframe } : {};
   if (options.intradayTimeframe && Array.isArray(options.intradayBars)) {
     intradayBarsByTimeframe[options.intradayTimeframe] = options.intradayBars;
   }
