@@ -252,10 +252,14 @@ export function analyzePivotReaction(input) {
   const body = Math.abs(latest.close - latest.open);
   const lowerWick = Math.min(latest.open, latest.close) - latest.low;
   const upperWick = latest.high - Math.max(latest.open, latest.close);
-  if (direction === 'bullish' && latest.close > latest.open &&
+  // A pivot bounce must be confirmed by the latest closed candle interacting
+  // with the operative zone. A touch several candles ago is context, not a new
+  // bounce trigger; breakout/retest is evaluated separately below.
+  const latestTouchesZone = latest.low <= zone.high && latest.high >= zone.low;
+  if (latestTouchesZone && direction === 'bullish' && latest.close > latest.open &&
       latest.close > zone.midpoint && lowerWick >= Math.max(body * 1.1, volatility * 0.08)) {
     setup = { type: 'PIVOT_BOUNCE', triggerTime: latest.time, zone };
-  } else if (direction === 'bearish' && latest.close < latest.open &&
+  } else if (latestTouchesZone && direction === 'bearish' && latest.close < latest.open &&
       latest.close < zone.midpoint && upperWick >= Math.max(body * 1.1, volatility * 0.08)) {
     setup = { type: 'PIVOT_BOUNCE', triggerTime: latest.time, zone };
   }
