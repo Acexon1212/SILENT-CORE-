@@ -150,3 +150,37 @@ test('distinct intraday and daily/weekly pivot periods strengthen the reaction s
   assert.ok(Math.abs(breakdownTotal - result.pivotScore.score) < 1e-9);
 });
 
+
+
+test('a pivot touch several candles ago cannot trigger a new bounce away from the zone',()=>{
+ const closes=Array(30).fill(100.4), opens=Array(30).fill(100.3), lows=Array(30).fill(100.2), highs=Array(30).fill(100.6);
+ // Price visited the support zone earlier in the recent window, then moved away.
+ lows[25]=99.65;
+ // The latest candle is bullish with a lower wick, but it does not touch the pivot zone.
+ opens[29]=100.6; closes[29]=100.8; lows[29]=100.3; highs[29]=101.0;
+ const result=analyzePivotReaction({
+  bars:barsFor(closes,lows,highs,opens),
+  levels:[{price:99.8},{price:102.5},{price:104},{price:106}],
+  asOf:now,contextDirection:'bullish',intervalSeconds:300,
+ });
+ assert.equal(result.state,'WAIT');
+ assert.equal(result.stage,'ZONE_ARRIVED');
+ assert.match(result.reason,/no closed-candle bounce or breakout-retest trigger/);
+});
+
+
+test('closed rejection at a pivot resistance can produce a complete short plan',()=>{
+ const closes=Array(30).fill(99.6), opens=Array(30).fill(99.7), lows=Array(30).fill(99.4), highs=Array(30).fill(99.8);
+ closes[29]=99.5; opens[29]=99.8; lows[29]=99.4; highs[29]=100.35;
+ const result=analyzePivotReaction({
+  bars:barsFor(closes,lows,highs,opens),
+  levels:[{price:100.2},{price:98},{price:96},{price:94}],
+  asOf:now,contextDirection:'bearish',intervalSeconds:300,
+ });
+ assert.equal(result.state,'SIGNAL',result.reason);
+ assert.equal(result.setup.type,'PIVOT_BOUNCE');
+ assert.ok(result.plan.sl>result.plan.entry);
+ assert.ok(result.plan.entry>result.plan.tp1);
+ assert.ok(result.plan.tp1>result.plan.tp2);
+ assert.ok(result.pivotScore.score>=55);
+});
