@@ -308,24 +308,46 @@ export default function App() {
     if (!archiveUser || !symbol || !feed.current) return;
     let active = true;
     const bridge = archiveBridge.current;
+    const currentFeed = feed.current;
     if (!bridge) return;
-    setArchiveMessage(`Syncing explicitly closed ${symbol} ${interval} candles…`);
-    void bridge.connect()
-      .then(() => feed.current?.getClosedBars({
-        symbol,
-        exchange: providerForSymbol(symbol),
-        interval,
-        countBack: 500,
-        noCache: true,
-      }))
-      .then((bars) => {
-        if (active && bars) setArchiveMessage(`Archived ${bars.length} provider-confirmed closed candles for ${symbol} ${interval}.`);
-      })
-      .catch((error: unknown) => {
-        if (active) setArchiveMessage(error instanceof Error ? error.message : 'Candle archive sync failed.');
-      });
+    const archiveMarketHistory = async () => {
+      setArchiveMessage(`Syncing verified closed-candle history for ${symbol} across all supported timeframes…`);
+      await bridge.connect();
+      const frames: CandleInterval[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
+      const outcomes: Array<{ timeframe: CandleInterval; count: number; error?: string }> = [];
+      for (let index = 0; index < frames.length; index += 2) {
+        if (!active) return;
+        const batch = frames.slice(index, index + 2);
+        const results = await Promise.all(batch.map(async (timeframe) => {
+          try {
+            const bars = await currentFeed.getClosedBars({
+              symbol,
+              exchange: providerForSymbol(symbol),
+              interval: timeframe,
+              countBack: 500,
+              noCache: true,
+            });
+            return { timeframe, count: bars.length };
+          } catch (error) {
+            return { timeframe, count: 0, error: error instanceof Error ? error.message : 'Archive sync failed.' };
+          }
+        }));
+        outcomes.push(...results);
+      }
+      if (!active) return;
+      const total = outcomes.reduce((sum, item) => sum + item.count, 0);
+      const ready = outcomes.filter(item => item.count > 0).length;
+      const failures = outcomes.filter(item => item.error).map(item => `${item.timeframe}: ${item.error}`);
+      setArchiveMessage(
+        `Archived ${total} provider-confirmed closed candles for ${symbol} across ${ready}/${frames.length} timeframes.` +
+        (failures.length ? ` Issues: ${failures.join(' · ')}` : ''),
+      );
+    };
+    void archiveMarketHistory().catch((error: unknown) => {
+      if (active) setArchiveMessage(error instanceof Error ? error.message : 'Candle archive sync failed.');
+    });
     return () => { active = false; };
-  }, [archiveUser?.id, symbol, interval, feedReady]);
+  }, [archiveUser?.id, symbol, feedReady]);
 
   useEffect(() => {
     if (!chartHost.current || grid.current) return;
