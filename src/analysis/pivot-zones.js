@@ -12,12 +12,8 @@ function validClosedBars(bars) {
 
 function periodKey(time, period) {
   const date = new Date(time * 1000);
-  if (period === 'week') {
-    date.setUTCHours(0, 0, 0, 0);
-    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
-  } else {
-    date.setUTCHours(0, 0, 0, 0);
-  }
+  date.setUTCHours(0, 0, 0, 0);
+  if (period === 'week') date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
   return date.toISOString().slice(0, 10);
 }
 
@@ -25,7 +21,11 @@ function aggregatePeriods(bars, period) {
   const buckets = new Map();
   for (const bar of bars) {
     const key = periodKey(bar.time, period);
-    const bucket = buckets.get(key) ?? { key, high: -Infinity, low: Infinity, close: null, startTime: bar.time, endTime: bar.time, count: 0 };
+    const bucket = buckets.get(key) ?? {
+      key, open: bar.open, high: -Infinity, low: Infinity, close: null,
+      startTime: bar.time, endTime: bar.time, count: 0,
+    };
+    if (bar.time < bucket.startTime) bucket.open = bar.open;
     bucket.high = Math.max(bucket.high, bar.high);
     bucket.low = Math.min(bucket.low, bar.low);
     if (bar.time >= bucket.endTime) { bucket.close = bar.close; bucket.endTime = bar.time; }
@@ -36,50 +36,156 @@ function aggregatePeriods(bars, period) {
   return [...buckets.values()].sort((a, b) => a.startTime - b.startTime);
 }
 
+function previousBucket(buckets, period, asOf) {
+  return buckets.filter((bucket) => bucket.key < periodKey(asOf, period)).at(-1) ?? null;
+}
+
 function classicLevels(source, period, asOf) {
-  const prior = source.filter((bucket) => bucket.key < periodKey(asOf, period)).at(-1);
-  if (!prior || !finite(prior.high) || !finite(prior.low) || !finite(prior.close) || prior.high < prior.low) return null;
+  const prior = previousBucket(source, period, asOf);
+  if (!prior || !finite(prior.high) || !finite(prior.low) ||
+      !finite(prior.close) || prior.high < prior.low) return null;
   const p = (prior.high + prior.low + prior.close) / 3;
   const range = prior.high - prior.low;
   return {
-    period, sourcePeriod: prior.key, sourceHigh: prior.high, sourceLow: prior.low, sourceClose: prior.close,
-    P: p, R1: 2 * p - prior.low, S1: 2 * p - prior.high,
+    period, sourcePeriod: prior.key, sourceHigh: prior.high, sourceLow: prior.low,
+    sourceClose: prior.close, P: p, R1: 2 * p - prior.low, S1: 2 * p - prior.high,
     R2: p + range, S2: p - range, R3: prior.high + 2 * (p - prior.low),
     S3: prior.low - 2 * (prior.high - p), sourceCandleCount: prior.count, confirmed: true,
   };
 }
 
+function familyLevels(source, period, sourceTimeframe) {
+  if (!source || ![source.open, source.high, source.low, source.close].every(finite) ||
+      source.high < Math.max(source.open, source.close, source.low) ||
+      source.low > Math.min(source.open, source.close, source.high)) return [];
+  const { open, high, low, close } = source;
+  const range = high - low;
+  if (range <= 0) return [];
+  const classic = (high + low + close) / 3;
+  const woodie = (high + low + 2 * close) / 4;
+  const demarkX = close < open ? high + 2 * low + close
+    : close > open ? 2 * high + low + close : high + low + 2 * close;
+  const methods = {
+    CLASSIC: {
+      P: classic, R1: 2 * classic - low, S1: 2 * classic - high,
+      R2: classic + range, S2: classic - range,
+      R3: high + 2 * (classic - low), S3: low - 2 * (high - classic),
+    },
+    FIBONACCI: {
+      P: classic, R1: classic + 0.382 * range, S1: classic - 0.382 * range,
+      R2: classic + 0.618 * range, S2: classic - 0.618 * range,
+      R3: classic + range, S3: classic - range,
+    },
+    CAMARILLA: {
+      P: classic,
+      R1: close + range * (1.0833 / 12), S1: close - range * (1.0833 / 12),
+      R2: close + range * (1.1666 / 12), S2: close - range * (1.1666 / 12),
+      R3: close + range * (1.25 / 12), S3: close - range * (1.25 / 12),
+      R4: close + range * (1.5 / 12), S4: close - range * (1.5 / 12),
+    },
+    WOODIE: {
+      P: woodie, R1: 2 * woodie - low, S1: 2 * woodie - high,
+      R2: woodie + range, S2: woodie - range,
+      R3: high + 2 * (woodie - low), S3: low - 2 * (high - woodie),
+    },
+    DEMARK: { P: demarkX / 4, R1: demarkX / 2 - low, S1: demarkX / 2 - high },
+  };
+  const rows = [];
+  for (const [family, levels] of Object.entries(methods)) {
+    for (const [name, price] of Object.entries(levels)) {
+      if (!finite(price) || price <= 0) continue;
+      rows.push({
+        period, family, name, price, sourceTimeframe,
+        sourcePeriod: source?.sourcePeriod ?? null,
+        sourceTime: source?.time ?? null,
+      });
+    }
+  }
+  return rows;
+}
+
 /**
- * Daily pivots use the prior completed UTC day. Weekly pivots aggregate
- * completed daily candles into the prior completed UTC week. This UTC
- * convention is explicit and is not an exchange/FX-session calendar.
+ * Daily and weekly pivot periods use completed UTC calendar periods. Intraday
+ * levels use the latest provider-confirmed closed bar of the selected setup
+ * pivot timeframe. UTC daily/weekly boundaries are explicit, not FX session
+ * rollovers or exchange calendars.
  */
 export function buildPivotMap(dailyBars, asOf, options = {}) {
   if (!finite(asOf)) throw new TypeError('asOf must be a finite Unix timestamp in seconds.');
-  const bars = validClosedBars(dailyBars);
-  if (!bars.length) return { ready: false, reason: 'No valid provider-confirmed closed daily candles.', daily: null, weekly: null, zones: [] };
+  const bars = validClosedBars(dailyBars).filter((bar) => bar.time <= asOf);
+  const dailyBucket = previousBucket(aggregatePeriods(bars, 'day'), 'day', asOf);
+  const weeklyBucket = previousBucket(aggregatePeriods(bars, 'week'), 'week', asOf);
   const daily = classicLevels(aggregatePeriods(bars, 'day'), 'day', asOf);
   const weekly = classicLevels(aggregatePeriods(bars, 'week'), 'week', asOf);
-  const minimumWeeklyCandles = Number.isInteger(options.minimumWeeklyCandles) ? options.minimumWeeklyCandles : 5;
-  if (!daily || !weekly) return { ready: false, reason: 'Prior completed daily and weekly source periods are both required.', daily, weekly, zones: [] };
-  if (weekly.sourceCandleCount < minimumWeeklyCandles) return { ready: false, reason: `Prior weekly pivot period has only ${weekly.sourceCandleCount}/${minimumWeeklyCandles} daily candles; its high, low and close may be incomplete.`, daily, weekly, zones: [] };
+  const minimumWeeklyCandles = Number.isInteger(options.minimumWeeklyCandles)
+    ? options.minimumWeeklyCandles : 5;
+  const weeklyComplete = Boolean(weekly && weekly.sourceCandleCount >= minimumWeeklyCandles);
+  const dailyLevels = dailyBucket ? familyLevels(dailyBucket, 'DAILY', '1d') : [];
+  const weeklyLevels = weeklyComplete ? familyLevels(weeklyBucket, 'WEEKLY', '1w') : [];
+
+  const intradayTimeframe = typeof options.intradayTimeframe === 'string'
+    ? options.intradayTimeframe.toLowerCase() : null;
+  const intradayBars = validClosedBars(options.intradayBars).filter((bar) => bar.time <= asOf);
+  const intradaySource = intradayBars.at(-1) ?? null;
+  const primaryPeriod = intradayTimeframe ? 'INTRADAY_' + intradayTimeframe.toUpperCase() : null;
+  const intradayLevels = intradaySource && primaryPeriod
+    ? familyLevels(intradaySource, primaryPeriod, intradayTimeframe) : [];
+  const levels = [...intradayLevels, ...dailyLevels, ...weeklyLevels];
+
+  const hasLegacyDailyWeekly = Boolean(daily && weeklyComplete);
+  const ready = Boolean(intradayLevels.length || hasLegacyDailyWeekly);
+  if (!ready) {
+    let reason = 'No verified style-matched intraday pivot or complete daily/weekly pivot set is available.';
+    if (intradayTimeframe && !intradaySource) reason = 'No provider-confirmed closed ' + intradayTimeframe + ' pivot source candle is available.';
+    else if (!intradayTimeframe && daily && !weeklyComplete) {
+      reason = 'Prior weekly pivot period has only ' + weekly.sourceCandleCount + '/' +
+        minimumWeeklyCandles + ' daily candles; its high, low and close may be incomplete.';
+    } else if (!bars.length && !intradaySource) reason = 'No valid provider-confirmed closed pivot source candles are available.';
+    return {
+      ready: false, reason, asOf, daily, weekly, intraday: null,
+      primaryPeriod, levels: [], zones: [],
+    };
+  }
+
   const currentPrice = options.currentPrice;
-  const levels = [
-    ...Object.entries(daily).filter(([key, value]) => ['P','R1','R2','R3','S1','S2','S3'].includes(key) && finite(value)).map(([name, price]) => ({ period: 'DAILY', name, price })),
-    ...Object.entries(weekly).filter(([key, value]) => ['P','R1','R2','R3','S1','S2','S3'].includes(key) && finite(value)).map(([name, price]) => ({ period: 'WEEKLY', name, price })),
-  ];
   const tolerance = options.overlapTolerancePct ?? 0.0005;
   const zones = [];
   for (let i = 0; i < levels.length; i++) for (let j = i + 1; j < levels.length; j++) {
     if (levels[i].period === levels[j].period) continue;
-    const distancePct = Math.abs(levels[i].price - levels[j].price) / Math.max(Math.abs((levels[i].price + levels[j].price) / 2), 1e-12);
+    const distancePct = Math.abs(levels[i].price - levels[j].price) /
+      Math.max(Math.abs((levels[i].price + levels[j].price) / 2), 1e-12);
     if (distancePct <= tolerance) zones.push({
-      low: Math.min(levels[i].price, levels[j].price), high: Math.max(levels[i].price, levels[j].price),
+      low: Math.min(levels[i].price, levels[j].price),
+      high: Math.max(levels[i].price, levels[j].price),
       midpoint: (levels[i].price + levels[j].price) / 2, distancePct,
-      levels: [levels[i], levels[j]], type: 'DAILY_WEEKLY_OVERLAP',
+      levels: [levels[i], levels[j]], type: 'MULTI_PERIOD_OVERLAP',
     });
   }
-  const bias = finite(currentPrice) ? currentPrice > daily.P ? 'BULLISH_ABOVE_DAILY_P' : currentPrice < daily.P ? 'BEARISH_BELOW_DAILY_P' : 'AT_DAILY_PIVOT' : 'UNASSESSED';
-  return { ready: true, asOf, convention: 'UTC calendar periods; verify provider/session alignment before trading.',
-    currentPrice: finite(currentPrice) ? currentPrice : null, bias, daily, weekly, levels, zones };
+  const referencePivot = daily?.P ?? intradayLevels.find((level) => level.name === 'P')?.price;
+  const bias = finite(currentPrice) && finite(referencePivot)
+    ? currentPrice > referencePivot ? 'BULLISH_ABOVE_REFERENCE_P'
+      : currentPrice < referencePivot ? 'BEARISH_BELOW_REFERENCE_P' : 'AT_REFERENCE_PIVOT'
+    : 'UNASSESSED';
+  const reasons = [];
+  if (!daily) reasons.push('Daily context pivot unavailable.');
+  if (!weeklyComplete) reasons.push('Weekly context pivot unavailable or incomplete.');
+  if (!intradayLevels.length && !intradayTimeframe) reasons.push('No local intraday pivot source was requested.');
+  return {
+    ready: true,
+    reason: reasons.join(' '),
+    asOf,
+    convention: 'Intraday levels use the previous completed selected-timeframe bar; daily/weekly use completed UTC calendar periods. Verify provider/session alignment.',
+    currentPrice: finite(currentPrice) ? currentPrice : null,
+    bias,
+    primaryPeriod,
+    daily,
+    weekly: weeklyComplete ? weekly : null,
+    intraday: intradaySource ? {
+      timeframe: intradayTimeframe, sourceTime: intradaySource.time,
+      sourceOpen: intradaySource.open, sourceHigh: intradaySource.high,
+      sourceLow: intradaySource.low, sourceClose: intradaySource.close,
+    } : null,
+    levels,
+    zones,
+  };
 }
