@@ -5,8 +5,11 @@ function atr(bars, period = 14) {
   if (bars.length < period + 1) return null;
   const ranges = [];
   for (let i = bars.length - period; i < bars.length; i++) {
-    const b = bars[i], prev = bars[i - 1];
-    ranges.push(Math.max(b.high - b.low, Math.abs(b.high - prev.close), Math.abs(b.low - prev.close)));
+    const bar = bars[i], previous = bars[i - 1];
+    ranges.push(Math.max(
+      bar.high - bar.low, Math.abs(bar.high - previous.close),
+      Math.abs(bar.low - previous.close),
+    ));
   }
   const value = ranges.reduce((a, b) => a + b, 0) / ranges.length;
   return finite(value) && value > 0 ? value : null;
@@ -14,113 +17,288 @@ function atr(bars, period = 14) {
 
 function validBars(bars) {
   if (!Array.isArray(bars)) return [];
-  return bars.filter((b) => b && b.isClosed === true &&
-    [b.time,b.open,b.high,b.low,b.close].every(finite) &&
-    b.high >= Math.max(b.open,b.close) && b.low <= Math.min(b.open,b.close) && b.high >= b.low)
-    .slice().sort((a,b)=>a.time-b.time);
+  return bars.filter((bar) => bar && bar.isClosed === true &&
+    [bar.time, bar.open, bar.high, bar.low, bar.close].every(finite) &&
+    bar.high >= Math.max(bar.open, bar.close) &&
+    bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low)
+    .slice().sort((a, b) => a.time - b.time);
 }
 
 function makeZones(levels, width) {
-  const sorted = levels.filter((x)=>x && finite(x.price)).slice().sort((a,b)=>a.price-b.price);
+  const sorted = levels.filter((row) => row && finite(row.price))
+    .slice().sort((a, b) => a.price - b.price);
   const zones = [];
   for (const level of sorted) {
     const last = zones.at(-1);
-    if (last && Math.abs(level.price-last.midpoint) <= width) {
+    if (last && Math.abs(level.price - last.midpoint) <= width) {
       last.levels.push(level);
-      last.low = Math.min(last.low,level.price-width);
-      last.high = Math.max(last.high,level.price+width);
-      last.midpoint = last.levels.reduce((sum,x)=>sum+x.price,0)/last.levels.length;
-    } else zones.push({low:level.price-width,high:level.price+width,midpoint:level.price,levels:[level]});
+      last.low = Math.min(last.low, level.price - width);
+      last.high = Math.max(last.high, level.price + width);
+      last.midpoint = last.levels.reduce((sum, row) => sum + row.price, 0) / last.levels.length;
+    } else {
+      zones.push({
+        low: level.price - width, high: level.price + width,
+        midpoint: level.price, levels: [level],
+      });
+    }
   }
   return zones;
 }
 
 function momentumAllows(direction, technical) {
-  if (!technical || !finite(technical.rsi14) || !finite(technical.macdHistogram)) return {allowed:true,available:false,reason:'Momentum unavailable; not used as a gate.'};
+  if (!technical || !finite(technical.rsi14) || !finite(technical.macdHistogram)) {
+    return {
+      allowed: true, available: false,
+      reason: 'Momentum unavailable; not used as a gate.',
+    };
+  }
   const allowed = direction === 'bullish'
     ? technical.rsi14 >= 50 && technical.macdHistogram > 0
     : technical.rsi14 <= 50 && technical.macdHistogram < 0;
-  return {allowed,available:true,reason:allowed?'RSI and MACD histogram agree with setup.':'RSI / MACD momentum conflicts with setup.'};
+  return {
+    allowed, available: true,
+    reason: allowed ? 'RSI and MACD histogram agree with setup.' : 'RSI / MACD momentum conflicts with setup.',
+  };
 }
 
 function volumeConfirmation(bars, reliable) {
-  if (!reliable) return {available:false,confirmed:false,ratio:null,reason:'Provider volume semantics are not independently verified; volume is excluded.'};
-  if (bars.length < 21 || !finite(bars.at(-1).volume)) return {available:false,confirmed:false,ratio:null,reason:'Reliable volume history is insufficient.'};
-  const prior = bars.slice(-21,-1).map(x=>x.volume).filter(finite);
-  if (prior.length < 15) return {available:false,confirmed:false,ratio:null,reason:'Reliable volume baseline is insufficient.'};
-  const average = prior.reduce((a,b)=>a+b,0)/prior.length;
-  const ratio = average > 0 ? bars.at(-1).volume/average : null;
-  return {available:true,confirmed:finite(ratio)&&ratio>=1.25,ratio,reason:finite(ratio)&&ratio>=1.25?'Volume is at least 1.25x its 20-bar average.':'No qualifying volume expansion.'};
+  if (!reliable) return {
+    available: false, confirmed: false, ratio: null,
+    reason: 'Provider volume semantics are not independently verified; volume is excluded.',
+  };
+  if (bars.length < 21 || !finite(bars.at(-1).volume)) return {
+    available: false, confirmed: false, ratio: null,
+    reason: 'Reliable volume history is insufficient.',
+  };
+  const prior = bars.slice(-21, -1).map((bar) => bar.volume).filter(finite);
+  if (prior.length < 15) return {
+    available: false, confirmed: false, ratio: null,
+    reason: 'Reliable volume baseline is insufficient.',
+  };
+  const average = prior.reduce((a, b) => a + b, 0) / prior.length;
+  const ratio = average > 0 ? bars.at(-1).volume / average : null;
+  const confirmed = finite(ratio) && ratio >= 1.25;
+  return {
+    available: true, confirmed, ratio,
+    reason: confirmed ? 'Volume is at least 1.25x its 20-bar average.' : 'No qualifying volume expansion.',
+  };
+}
+
+function scorePivotReaction(bars, zone, direction, volatility) {
+  const latest = bars.at(-1);
+  const range = Math.max(latest.high - latest.low, 1e-12);
+  const body = Math.abs(latest.close - latest.open);
+  const bullish = direction === 'bullish';
+  const rejectionWick = bullish
+    ? Math.min(latest.open, latest.close) - latest.low
+    : latest.high - Math.max(latest.open, latest.close);
+  const closeLocation = bullish
+    ? (latest.close - latest.low) / range
+    : (latest.high - latest.close) / range;
+  const prior = bars.slice(Math.max(0, bars.length - 21), -1);
+  const priorExtreme = prior.length
+    ? (bullish ? Math.min(...prior.map((bar) => bar.low)) : Math.max(...prior.map((bar) => bar.high)))
+    : null;
+  const excursionSize = priorExtreme === null ? 0
+    : bullish ? Math.max(0, priorExtreme - latest.low)
+      : Math.max(0, latest.high - priorExtreme);
+  const excursion = clamp(excursionSize / Math.max(volatility * 0.75, 1e-12), 0, 1) * 100;
+  const rejection = clamp(
+    0.6 * rejectionWick / range + 0.4 * clamp(closeLocation, 0, 1), 0, 1,
+  ) * 100;
+  const directionalBody = bullish ? latest.close > latest.open : latest.close < latest.open;
+  const reclaimed = bullish ? latest.close > zone.midpoint : latest.close < zone.midpoint;
+  const failure = directionalBody && reclaimed ? 100 : directionalBody ? 50 : 0;
+  const commitment = clamp(body / Math.max(volatility * 0.6, 1e-12), 0, 1) * 100;
+  const efficiency = clamp(body / range, 0, 1) * 100;
+  const components = {
+    excursion: Math.round(excursion * 10) / 10,
+    rejection: Math.round(rejection * 10) / 10,
+    failed_extension_reclaim: failure,
+    confirmation_commitment: Math.round(commitment * 10) / 10,
+    candle_efficiency: Math.round(efficiency * 10) / 10,
+  };
+  const score = Math.round((
+    excursion * 0.15 + rejection * 0.25 + failure * 0.20 +
+    commitment * 0.25 + efficiency * 0.15
+  ) * 10) / 10;
+  return {
+    score,
+    state: score >= 80 ? 'STRONG' : score >= 65 ? 'QUALIFIED' : score >= 55 ? 'WATCH' : 'WEAK',
+    components,
+    methodology: 'Heuristic closed-candle pivot-reaction score; not a probability or backtested win rate.',
+  };
+}
+
+function uniquePrices(values, tolerance) {
+  const sorted = [...values].filter(finite).sort((a, b) => a - b);
+  const unique = [];
+  for (const value of sorted) {
+    if (!unique.length || Math.abs(value - unique.at(-1)) > tolerance) unique.push(value);
+  }
+  return unique;
 }
 
 /**
  * Deterministic pivot reaction engine. Only provider-confirmed closed candles
- * are accepted. It proposes a plan only when two forward pivot targets exist.
+ * are accepted. Operative style pivots trigger a setup; daily/weekly pivots
+ * may add context and serve as distinct forward targets.
  */
 export function analyzePivotReaction(input) {
   const bars = validBars(input?.bars ?? []);
-  const levels = (input?.levels ?? []).filter(x=>x&&finite(x.price));
+  const levels = (input?.levels ?? []).filter((row) => row && finite(row.price));
+  const primaryPeriod = input?.primaryPeriod;
+  const primaryLevels = primaryPeriod
+    ? levels.filter((row) => row.period === primaryPeriod)
+    : levels;
   const asOf = input?.asOf;
-  if (!finite(asOf)) return {state:'WAIT',stage:'UNASSESSED',reason:'A finite as-of timestamp is required.',direction:'neutral',setup:null,plan:null};
-  if (bars.length < 30) return {state:'WAIT',stage:'UNASSESSED',reason:`Only ${bars.length}/30 closed execution candles are available.`,direction:'neutral',setup:null,plan:null};
-  if (!bars.every((b)=>b.time<=asOf)) return {state:'WAIT',stage:'UNASSESSED',reason:'Execution history contains a candle after the analysis cutoff.',direction:'neutral',setup:null,plan:null};
+  const base = {
+    state: 'WAIT', stage: 'UNASSESSED', direction: 'neutral',
+    setup: null, plan: null, pivotScore: null,
+  };
+  if (!finite(asOf)) return { ...base, reason: 'A finite as-of timestamp is required.' };
+  if (bars.length < 30) return {
+    ...base, reason: `Only ${bars.length}/30 closed execution candles are available.`,
+  };
+  if (!bars.every((bar) => bar.time <= asOf)) return {
+    ...base, reason: 'Execution history contains a candle after the analysis cutoff.',
+  };
   const latest = bars.at(-1);
-  const maxAge = (input.intervalSeconds ?? 300)*3;
-  if (asOf-latest.time > maxAge || latest.time-asOf > 60) return {state:'WAIT',stage:'STALE',reason:'Latest execution candle is stale or future-dated.',direction:'neutral',setup:null,plan:null};
-  if (!['bullish','bearish'].includes(input.contextDirection)) return {state:'WAIT',stage:'BIAS',reason:'Higher-timeframe context has no directional bias.',direction:'neutral',setup:null,plan:null};
-  if (levels.length < 3) return {state:'WAIT',stage:'LEVELS',reason:'At least three confirmed daily / weekly pivot levels are required.',direction:'neutral',setup:null,plan:null};
+  const maxAge = (input.intervalSeconds ?? 300) * 3;
+  if (asOf - latest.time > maxAge || latest.time - asOf > 60) return {
+    ...base, stage: 'STALE', reason: 'Latest execution candle is stale or future-dated.',
+  };
+  if (!['bullish', 'bearish'].includes(input.contextDirection)) return {
+    ...base, stage: 'BIAS', reason: 'Higher-timeframe context has no directional bias.',
+  };
+  if (primaryLevels.length < 3) return {
+    ...base, stage: 'LEVELS',
+    reason: primaryPeriod
+      ? 'At least three verified levels from the selected operative ' + primaryPeriod + ' pivot set are required; macro pivots cannot replace them.'
+      : 'At least three confirmed pivot levels are required.',
+  };
   const volatility = atr(bars);
-  if (!volatility) return {state:'WAIT',stage:'VOLATILITY',reason:'ATR could not be established from closed execution candles.',direction:'neutral',setup:null,plan:null};
-  const zoneWidth = Math.max(volatility*0.12,Math.abs(latest.close)*0.00005);
-  const zones = makeZones(levels,zoneWidth);
+  if (!volatility) return {
+    ...base, stage: 'VOLATILITY',
+    reason: 'ATR could not be established from closed execution candles.',
+  };
+  const zoneWidth = Math.max(volatility * 0.12, Math.abs(latest.close) * 0.00005);
+  const zones = makeZones(primaryLevels, zoneWidth);
   const direction = input.contextDirection;
-  const supportZones = zones.filter(z=>z.midpoint<latest.close);
-  const resistanceZones = zones.filter(z=>z.midpoint>latest.close);
-  const candidates = direction==='bullish' ? supportZones : resistanceZones;
+  const supportZones = zones.filter((zone) => zone.midpoint < latest.close);
+  const resistanceZones = zones.filter((zone) => zone.midpoint > latest.close);
+  const candidates = direction === 'bullish' ? supportZones : resistanceZones;
   const recent = bars.slice(-10);
-  const touched = candidates.filter(z=>recent.some(b=>b.low<=z.high&&b.high>=z.low));
-  if (!touched.length) return {state:'WAIT',stage:'WAITING_FOR_ARRIVAL',reason:'Price has not entered a relevant pivot zone in the last 10 closed candles.',direction,setup:null,plan:null};
-  const zone = touched.sort((a,b)=>Math.abs(a.midpoint-latest.close)-Math.abs(b.midpoint-latest.close))[0];
+  const touched = candidates.filter((zone) =>
+    recent.some((bar) => bar.low <= zone.high && bar.high >= zone.low)
+  );
+  if (!touched.length) return {
+    ...base, direction, stage: 'WAITING_FOR_ARRIVAL',
+    reason: 'Price has not entered a relevant operative pivot zone in the last 10 closed candles.',
+  };
+  const zone = touched.sort((a, b) =>
+    Math.abs(a.midpoint - latest.close) - Math.abs(b.midpoint - latest.close)
+  )[0];
   let setup = null;
-  // Bounce: reaction candle must reject the zone and close back through its midpoint.
-  const body = Math.abs(latest.close-latest.open);
-  const lowerWick = Math.min(latest.open,latest.close)-latest.low;
-  const upperWick = latest.high-Math.max(latest.open,latest.close);
-  if (direction==='bullish' && latest.close>latest.open && latest.close>zone.midpoint && lowerWick>=Math.max(body*1.1,volatility*0.08)) {
-    setup={type:'PIVOT_BOUNCE',triggerTime:latest.time,zone};
-  } else if (direction==='bearish' && latest.close<latest.open && latest.close<zone.midpoint && upperWick>=Math.max(body*1.1,volatility*0.08)) {
-    setup={type:'PIVOT_BOUNCE',triggerTime:latest.time,zone};
+  const body = Math.abs(latest.close - latest.open);
+  const lowerWick = Math.min(latest.open, latest.close) - latest.low;
+  const upperWick = latest.high - Math.max(latest.open, latest.close);
+  if (direction === 'bullish' && latest.close > latest.open &&
+      latest.close > zone.midpoint && lowerWick >= Math.max(body * 1.1, volatility * 0.08)) {
+    setup = { type: 'PIVOT_BOUNCE', triggerTime: latest.time, zone };
+  } else if (direction === 'bearish' && latest.close < latest.open &&
+      latest.close < zone.midpoint && upperWick >= Math.max(body * 1.1, volatility * 0.08)) {
+    setup = { type: 'PIVOT_BOUNCE', triggerTime: latest.time, zone };
   }
-  // Breakout + retest: breakout must precede the retest; the retest is the latest closed candle.
-  if (!setup && bars.length>=4) {
-    for(let i=bars.length-2;i>=Math.max(1,bars.length-9);i--){
-      const breakout=bars[i], previous=bars[i-1];
-      const edge=direction==='bullish'?zone.high:zone.low;
-      const broke=direction==='bullish'
-        ? previous.close<=edge&&breakout.close>edge+volatility*0.15&&breakout.close>breakout.open
-        : previous.close>=edge&&breakout.close<edge-volatility*0.15&&breakout.close<breakout.open;
-      if(!broke) continue;
-      const retest=latest;
-      const holds=direction==='bullish'
-        ? retest.low<=edge+volatility*0.18&&retest.close>edge&&retest.close>retest.open
-        : retest.high>=edge-volatility*0.18&&retest.close<edge&&retest.close<retest.open;
-      if(holds){setup={type:'BREAKOUT_RETEST',triggerTime:retest.time,zone,breakoutTime:breakout.time};break;}
+  if (!setup && bars.length >= 4) {
+    for (let i = bars.length - 2; i >= Math.max(1, bars.length - 9); i--) {
+      const breakout = bars[i], previous = bars[i - 1];
+      const edge = direction === 'bullish' ? zone.high : zone.low;
+      const broke = direction === 'bullish'
+        ? previous.close <= edge && breakout.close > edge + volatility * 0.15 &&
+          breakout.close > breakout.open
+        : previous.close >= edge && breakout.close < edge - volatility * 0.15 &&
+          breakout.close < breakout.open;
+      if (!broke) continue;
+      const retest = latest;
+      const holds = direction === 'bullish'
+        ? retest.low <= edge + volatility * 0.18 && retest.close > edge && retest.close > retest.open
+        : retest.high >= edge - volatility * 0.18 && retest.close < edge && retest.close < retest.open;
+      if (holds) {
+        setup = {
+          type: 'BREAKOUT_RETEST', triggerTime: retest.time, zone,
+          breakoutTime: breakout.time,
+        };
+        break;
+      }
     }
   }
-  if (!setup) return {state:'WAIT',stage:'ZONE_ARRIVED',reason:'Price reached a pivot zone, but no closed-candle bounce or breakout-retest trigger is confirmed.',direction,setup:null,plan:null};
-  const momentum=momentumAllows(direction,input.technical);
-  if(!momentum.allowed) return {state:'WAIT',stage:'MOMENTUM_CONFLICT',reason:momentum.reason,direction,setup,plan:null,momentum};
-  const volume=volumeConfirmation(bars,input.volumeReliable===true);
-  const entry=latest.close;
-  const candidatesTargets=levels.map(x=>x.price).filter(p=>direction==='bullish'?p>entry:p<entry).sort((a,b)=>direction==='bullish'?a-b:b-a);
-  const recentBars=bars.slice(-4);
-  const structuralStop=direction==='bullish'?Math.min(...recentBars.map(x=>x.low))-volatility*0.12:Math.max(...recentBars.map(x=>x.high))+volatility*0.12;
-  const stop=direction==='bullish'?Math.min(structuralStop,zone.low-volatility*0.1):Math.max(structuralStop,zone.high+volatility*0.1);
-  const risk=Math.abs(entry-stop);
-  if(!finite(risk)||risk<=0) return {state:'WAIT',stage:'RISK',reason:'Invalid stop geometry; no trade plan can be formed.',direction,setup,plan:null,momentum,volume};
-  const targets=candidatesTargets.slice(0,2);
-  if(targets.length<2) return {state:'WAIT',stage:'TARGETS',reason:'Two confirmed forward pivot targets are not available; trade plan withheld.',direction,setup,plan:null,momentum,volume};
-  const reward=Math.abs(targets[0]-entry);
-  if(reward/risk<1.0) return {state:'WAIT',stage:'RISK_REWARD',reason:'First pivot target is less than 1:1 reward-to-risk; plan withheld.',direction,setup,plan:null,momentum,volume};
-  return {state:'SIGNAL',stage:'QUALIFIED',direction,reason:`${setup.type==='PIVOT_BOUNCE'?'Confirmed pivot bounce':'Confirmed breakout and retest'} with ${direction} higher-timeframe bias.`,setup:{type:setup.type,triggerTime:setup.triggerTime,zoneLow:zone.low,zoneHigh:zone.high,levels:zone.levels},plan:{entry,tp1:targets[0],tp2:targets[1],sl:stop,riskReward1:reward/risk,asOf,source:'Closed provider candles + confirmed daily/weekly pivot levels'},momentum,volume};
+  if (!setup) return {
+    ...base, direction, stage: 'ZONE_ARRIVED',
+    reason: 'Price reached an operative pivot zone, but no closed-candle bounce or breakout-retest trigger is confirmed.',
+  };
+
+  const pivotScore = scorePivotReaction(bars, zone, direction, volatility);
+  const minimumPivotScore = finite(input.minimumPivotScore)
+    ? clamp(input.minimumPivotScore, 0, 100) : 55;
+  if (pivotScore.score < minimumPivotScore) return {
+    ...base, direction, stage: 'PIVOT_SCORE', setup,
+    pivotScore: { ...pivotScore, minimumRequired: minimumPivotScore },
+    reason: 'The pivot reaction score is below the required ' + minimumPivotScore +
+      '/100 threshold. Keep monitoring; no trade plan is issued.',
+  };
+  const momentum = momentumAllows(direction, input.technical);
+  if (!momentum.allowed) return {
+    ...base, direction, stage: 'MOMENTUM_CONFLICT', setup, pivotScore,
+    reason: momentum.reason, momentum,
+  };
+  const volume = volumeConfirmation(bars, input.volumeReliable === true);
+  const entry = latest.close;
+  const targetPrices = uniquePrices(
+    levels.map((row) => row.price)
+      .filter((price) => direction === 'bullish' ? price > entry : price < entry),
+    Math.max(volatility * 0.1, Math.abs(entry) * 1e-8),
+  );
+  const orderedTargets = direction === 'bullish' ? targetPrices : targetPrices.reverse();
+  const recentBars = bars.slice(-4);
+  const structuralStop = direction === 'bullish'
+    ? Math.min(...recentBars.map((bar) => bar.low)) - volatility * 0.12
+    : Math.max(...recentBars.map((bar) => bar.high)) + volatility * 0.12;
+  const stop = direction === 'bullish'
+    ? Math.min(structuralStop, zone.low - volatility * 0.1)
+    : Math.max(structuralStop, zone.high + volatility * 0.1);
+  const risk = Math.abs(entry - stop);
+  if (!finite(risk) || risk <= 0) return {
+    ...base, direction, stage: 'RISK', setup, pivotScore, momentum, volume,
+    reason: 'Invalid stop geometry; no trade plan can be formed.',
+  };
+  const targets = orderedTargets.filter((price) =>
+    Math.abs(price - entry) / risk >= 1.0
+  ).slice(0, 2);
+  if (targets.length < 2) return {
+    ...base, direction, stage: 'TARGETS', setup, pivotScore, momentum, volume,
+    reason: 'Two distinct forward operative or macro pivot targets are not available; trade plan withheld.',
+  };
+  const reward = Math.abs(targets[0] - entry);
+  if (reward / risk < 1.0) return {
+    ...base, direction, stage: 'RISK_REWARD', setup, pivotScore, momentum, volume,
+    reason: 'First pivot target is less than 1:1 reward-to-risk; plan withheld.',
+  };
+  const families = [...new Set(zone.levels.map((row) => row.family).filter(Boolean))];
+  return {
+    state: 'SIGNAL', stage: 'QUALIFIED', direction,
+    reason: `${setup.type === 'PIVOT_BOUNCE' ? 'Confirmed pivot bounce' : 'Confirmed breakout and retest'} with ${direction} higher-timeframe bias and an operative-period pivot score of ${pivotScore.score}/100.`,
+    setup: {
+      type: setup.type, triggerTime: setup.triggerTime,
+      zoneLow: zone.low, zoneHigh: zone.high,
+      levels: zone.levels, pivotFamilies: families,
+      pivotPeriod: primaryPeriod ?? zone.levels[0]?.period ?? null,
+    },
+    plan: {
+      entry, tp1: targets[0], tp2: targets[1], sl: stop,
+      riskReward1: reward / risk, asOf,
+      source: 'Closed provider candles + style-matched operative pivots + daily/weekly context',
+    },
+    momentum, volume, pivotScore: { ...pivotScore, minimumRequired: minimumPivotScore },
+  };
 }
