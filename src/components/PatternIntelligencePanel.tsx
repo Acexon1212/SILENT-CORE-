@@ -17,6 +17,7 @@ type Pattern = { type?: string; name?: string; direction?: string; status?: stri
 type ScanResult = {
   status?: string; symbol?: string; candle_count?: number; provider?: string; last_closed_at?: string;
   age_seconds?: number; reasons?: string[]; patterns?: Pattern[]; pivot_levels?: PivotLevel[];
+  timeframe_status?: Record<string, { available?: boolean; candle_count?: number; stale?: boolean; error?: string }>;
   pivot_primary_timeframe?: string; pivot_score?: { score?: number; state?: string; methodology?: string };
   pattern_signal?: { position?: string; reason?: string; qualified_patterns?: string[]; ignored_unvalidated_count?: number };
   trade_plan?: TradePlan;
@@ -274,9 +275,21 @@ export function PatternIntelligencePanel({
               const result = row.result;
               const qualified = ['BUY', 'SELL'].includes(result?.pattern_signal?.position || '');
               const provisional = ['CONDITIONAL', 'PROVISIONAL'].includes(result?.trade_plan?.status || '');
+              const requiredFrames: CandleInterval[] = tradingStyle === 'FAST_SCALPING'
+                ? ['15m', '5m', '1m']
+                : tradingStyle === 'SLOWER_INTRADAY' ? ['1d', '4h', '30m'] : ['1h', '15m', '5m'];
+              const frameSummary = result?.timeframe_status
+                ? requiredFrames.map((frame) => {
+                    const detail = result.timeframe_status?.[frame];
+                    return frame.toUpperCase() + ' ' + (detail?.candle_count ?? 0) +
+                      (detail?.stale ? ' STALE' : detail?.available ? ' READY' : ' INCOMPLETE');
+                  }).join(' · ')
+                : '';
               return <tr key={row.symbol}>
                 <td><strong>{row.symbol}</strong></td>
-                <td>{row.error ? 'SERVICE ERROR' : result?.status || 'WAIT_DATA'}</td>
+                <td>{row.error ? 'SERVICE ERROR' : result?.status || 'WAIT_DATA'}
+                  {frameSummary && <small className="pattern-frame-summary">{frameSummary}</small>}
+                </td>
                 <td>{result?.patterns?.length ?? '—'}</td>
                 <td className={qualified ? 'pattern-qualified-text' : 'pattern-wait-text'}>{qualified ? result?.pattern_signal?.position : provisional ? 'PROVISIONAL PLAN' : result?.pattern_signal?.position || 'WAIT'}</td>
                 <td>{result?.last_closed_at ? new Date(result.last_closed_at).toLocaleTimeString('en-NG') : '—'}</td>
