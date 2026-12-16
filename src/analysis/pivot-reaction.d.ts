@@ -7,6 +7,17 @@ export interface PivotReactionScore {
     excursion:number;rejection:number;failed_extension_reclaim:number;
     confirmation_commitment:number;candle_efficiency:number;
   };
+  confluence?:{
+    operative_families:string[];
+    other_intraday_periods:string[];
+    macro_periods:string[];
+    score_breakdown:{
+      closed_candle_reaction:number;
+      operative_family_alignment:number;
+      other_intraday_alignment:number;
+      daily_weekly_alignment:number;
+    };
+  };
   methodology:string;
 }
 export interface PivotReactionResult {
