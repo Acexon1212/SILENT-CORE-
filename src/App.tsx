@@ -1169,7 +1169,7 @@ export default function App() {
           <span>Device network <b>{browserOnline ? 'ONLINE' : 'OFFLINE'}</b></span>
           <span>Browser storage <b>{storageInfo?.quota ? `${Math.round((storageInfo.usage ?? 0) / 1048576)} / ${Math.round(storageInfo.quota / 1048576)} MB` : 'UNAVAILABLE'}</b></span>
         </div> : <p>Quality is reported after historical candles load for the selected instrument and timeframe.</p>}
-        {cacheHealth?.state === 'DEGRADED' && <p>Local cache warning: {cacheHealth.detail ?? 'Storage is unavailable.'} Live data remains separate from cached data.</p>}
+        {cacheHealth?.state === 'DEGRADED' && <p>History fallback notice: {cacheHealth.detail ?? 'Local storage is unavailable.'} Cached or archived candles are historical evidence, not a live quote. Live updates remain dependent on the provider stream.</p>}
       </section>
     </section>
     <section className="indicator-categories">
