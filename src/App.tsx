@@ -396,22 +396,36 @@ export default function App() {
       // candles. RLS remains the security boundary; owner_id is also scoped here.
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session?.user) return [];
-      let query = supabaseClient.from('market_candles')
+      const limit = Math.max(1, Math.min(request.countBack ?? 500, 1000));
+      const baseArchiveQuery = () => supabaseClient.from('market_candles')
         .select('opened_at,open,high,low,close,volume,tick_volume,volume_source')
         .eq('owner_id', session.user.id)
         .eq('provider', providerForSymbol(request.symbol))
         .eq('symbol', request.symbol.toUpperCase())
         .eq('timeframe', request.interval)
         .order('opened_at', { ascending: false })
-        .limit(Math.max(1, Math.min(request.countBack ?? 500, 1000)));
+        .limit(limit);
+      // Honor the chart's requested range first. If its lower boundary falls
+      // outside retained archive coverage, retry without that lower bound.
+      // Keep the upper boundary so recovery never returns future candles.
+      let query = baseArchiveQuery();
       if (request.from !== undefined && Number.isFinite(request.from)) {
         query = query.gte('opened_at', new Date(request.from * 1000).toISOString());
       }
       if (request.to !== undefined && Number.isFinite(request.to)) {
         query = query.lte('opened_at', new Date(request.to * 1000).toISOString());
       }
-      const { data, error } = await query;
+      let { data, error } = await query;
       if (error) throw error;
+      if ((!data || data.length === 0) && request.from !== undefined) {
+        let recoveryQuery = baseArchiveQuery();
+        if (request.to !== undefined && Number.isFinite(request.to)) {
+          recoveryQuery = recoveryQuery.lte('opened_at', new Date(request.to * 1000).toISOString());
+        }
+        const recovery = await recoveryQuery;
+        if (recovery.error) throw recovery.error;
+        data = recovery.data;
+      }
       return (data ?? []).map((row) => ({
         time: Math.floor(Date.parse(row.opened_at) / 1000),
         open: row.open,
