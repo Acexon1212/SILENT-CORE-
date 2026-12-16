@@ -27,3 +27,16 @@ Automated fixtures prove the gating logic; they do not prove live provider avail
 ## Pivot calculation convention
 
 The current pivot map uses UTC calendar days and UTC Monday-to-Sunday weeks. This is explicit and deterministic, but it is not necessarily identical to a broker's New York FX rollover or an exchange-specific session. Session-calendar alignment remains a separate validation item before treating daily/weekly levels as authoritative for every market.
+
+## Style-aware pivot and confluence update
+
+The original daily/weekly-only pivot input is no longer permitted to act as the sole operative trigger for a fast setup.
+
+- The live map now requests independent provider-confirmed closed bars for 1m, 5m, 15m, 30m, 1h and 4h. Each available interval produces Classic, Fibonacci, Camarilla, Woodie and DeMark levels.
+- Current operative pivot source is 15m for Classic Intraday and Fast/Scalping; 4h for Slower Intraday. The operative timeframe must independently pass history depth, candle-quality and freshness checks.
+- Daily and weekly pivots remain separate context/target references. Other archived intraday periods contribute confluence but cannot substitute for the selected operative set.
+- Pivot reactions require operative-period level arrival and closed-candle bounce or breakout-retest confirmation. The five-part reaction score (excursion, rejection, failed-extension reclaim, commitment and candle efficiency) is a transparent heuristic, not a probability or measured win rate; the default qualification threshold is 55/100.
+- Daily/weekly and all other periods can provide distinct forward targets, but duplicate prices are de-duplicated before target selection.
+- UTC day/week boundaries are still explicit research conventions, not validated FX rollover or exchange calendars.
+
+This update requires fresh provider acceptance on each selected market and preset. Optional missing periods are shown as unavailable and do not silently become operative substitutes.
