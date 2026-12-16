@@ -104,3 +104,51 @@ test('operative intraday pivot score exposes its five closed-candle components',
  assert.ok(result.pivotScore.components.confirmation_commitment > 0);
  assert.ok(result.pivotScore.components.candle_efficiency > 0);
 });
+
+test('distinct intraday and daily/weekly pivot periods strengthen the reaction score', () => {
+  const closes = Array(30).fill(100.4);
+  const opens = Array(30).fill(100.3);
+  const lows = Array(30).fill(100.2);
+  const highs = Array(30).fill(100.6);
+  closes[29] = 100.5;
+  opens[29] = 100.2;
+  lows[29] = 99.65;
+  highs[29] = 100.6;
+  const result = analyzePivotReaction({
+    bars: barsFor(closes, lows, highs, opens),
+    levels: [
+      { price: 99.8, period: 'INTRADAY_15M', name: 'S1', family: 'CLASSIC' },
+      { price: 99.85, period: 'INTRADAY_15M', name: 'S1', family: 'CAMARILLA' },
+      { price: 99.9, period: 'INTRADAY_15M', name: 'S1', family: 'WOODIE' },
+      { price: 100.1, period: 'INTRADAY_5M', name: 'S1', family: 'CLASSIC' },
+      { price: 100.2, period: 'INTRADAY_1H', name: 'S1', family: 'CLASSIC' },
+      { price: 100.05, period: 'DAILY', name: 'S1', family: 'CLASSIC' },
+      { price: 100.0, period: 'WEEKLY', name: 'S1', family: 'CLASSIC' },
+      { price: 102.5, period: 'INTRADAY_15M', name: 'R1', family: 'CLASSIC' },
+      { price: 104, period: 'DAILY', name: 'R1', family: 'CLASSIC' },
+    ],
+    primaryPeriod: 'INTRADAY_15M',
+    asOf: now,
+    contextDirection: 'bullish',
+    intervalSeconds: 300,
+  });
+  assert.equal(result.state, 'SIGNAL', result.reason);
+  assert.equal(result.setup.pivotPeriod, 'INTRADAY_15M');
+  assert.deepEqual(
+    result.pivotScore.confluence.other_intraday_periods,
+    ['INTRADAY_1H', 'INTRADAY_5M'],
+  );
+  assert.deepEqual(
+    result.pivotScore.confluence.macro_periods,
+    ['DAILY', 'WEEKLY'],
+  );
+  assert.ok(result.pivotScore.scoreBreakdown.operative_family_alignment > 0);
+  assert.ok(result.pivotScore.scoreBreakdown.other_intraday_alignment > 0);
+  assert.ok(result.pivotScore.scoreBreakdown.daily_weekly_alignment > 0);
+  assert.equal(
+    Object.values(result.pivotScore.scoreBreakdown)
+      .reduce((total, value) => total + value, 0),
+    result.pivotScore.score,
+  );
+});
+
