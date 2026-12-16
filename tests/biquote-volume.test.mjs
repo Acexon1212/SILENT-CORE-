@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapBiQuoteBar } from '../src/feeds/biquote.ts';
+import { getHistoryJson, mapBiQuoteBar } from '../src/feeds/biquote.ts';
 
 test('maps provider-reported volume, tick volume and candle finality without conflating them', () => {
   const bar = mapBiQuoteBar({
@@ -61,4 +61,35 @@ test('marks forming and unspecified candles as not confirmed closed', () => {
   });
   assert.equal(forming?.isClosed, false);
   assert.equal(unspecified?.isClosed, undefined);
+});
+
+
+test('bounds a stalled provider history request and reports a clear timeout', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (_url, { signal } = {}) => new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), { once: true });
+  });
+  try {
+    await assert.rejects(
+      getHistoryJson('https://example.invalid/history', undefined, 5),
+      /BiQuote history request timed out after 0.005 seconds\./,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('preserves caller cancellation instead of relabelling it as a timeout', async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  globalThis.fetch = (_url, { signal } = {}) => new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), { once: true });
+  });
+  try {
+    const pending = getHistoryJson('https://example.invalid/history', controller.signal, 1000);
+    controller.abort(new Error('chart cancelled request'));
+    await assert.rejects(pending, /chart cancelled request/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
