@@ -919,18 +919,40 @@ export default function App() {
   const preparePatternHistory = useCallback(async (market: string, timeframes: readonly CandleInterval[]) => {
     if (!archiveUser) throw new Error('Sign in to SILENT CORE before preparing market history.');
     const currentFeed = feed.current;
+    const bridge = archiveBridge.current;
     if (!currentFeed) throw new Error('The market data feed is not connected yet.');
+    if (!bridge) throw new Error('The private candle archive is not initialized yet.');
+    await bridge.connect();
+
     const uniqueFrames = [...new Set(timeframes)];
-    const outcomes = await Promise.all(uniqueFrames.map(async (timeframe) => {
-      const bars = await currentFeed.getClosedBars({
-        symbol: market,
-        exchange: providerForSymbol(market),
-        interval: timeframe,
-        countBack: 500,
-        noCache: true,
-      });
-      return { timeframe, candles: bars.length };
-    }));
+    const outcomes: Array<{ timeframe: CandleInterval; candles: number; error?: string }> = [];
+    for (let index = 0; index < uniqueFrames.length; index += 2) {
+      const batch = uniqueFrames.slice(index, index + 2);
+      const results = await Promise.all(batch.map(async (timeframe) => {
+        try {
+          const bars = await currentFeed.getClosedBars({
+            symbol: market,
+            exchange: providerForSymbol(market),
+            interval: timeframe,
+            countBack: 500,
+            noCache: true,
+          });
+          return { timeframe, candles: bars.length };
+        } catch (error) {
+          return {
+            timeframe,
+            candles: 0,
+            error: error instanceof Error ? error.message : 'History request failed.',
+          };
+        }
+      }));
+      outcomes.push(...results);
+    }
+    const failures = outcomes.filter((item) => item.error);
+    if (failures.length === outcomes.length) {
+      throw new Error('No verified history could be archived for ' + market + ': ' +
+        failures.map((item) => item.timeframe.toUpperCase() + ' ' + item.error).join(' · '));
+    }
     return outcomes;
   }, [archiveUser?.id]);
   async function install() {
