@@ -61,6 +61,29 @@ export function mapTick(raw: TickPayload, nowMs = Date.now()): Quote | null {
     marketState: typeof raw.marketState === 'string' ? raw.marketState : 'unknown',
     stale: raw.stale === true, quoteAgeSeconds };
 }
+const HISTORY_REQUEST_TIMEOUT_MS = 12_000;
+
+async function getHistoryJson<T>(url: string, externalSignal?: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) abortFromCaller();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new DOMException('BiQuote history request timed out.', 'TimeoutError'));
+  }, HISTORY_REQUEST_TIMEOUT_MS);
+  try {
+    return await getJson<T>(url, controller.signal);
+  } catch (error) {
+    if (timedOut) throw new Error(`BiQuote history request timed out after ${HISTORY_REQUEST_TIMEOUT_MS / 1000} seconds.`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
+  }
+}
+
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
   if (!response.ok) {
@@ -171,7 +194,7 @@ export class BiQuoteFeed implements DataFeed {
     url.searchParams.set('limit', String(Math.min(Math.max(request.countBack ?? MAX_HISTORY_BARS, 1), MAX_HISTORY_BARS)));
     if (request.from !== undefined && Number.isFinite(request.from)) url.searchParams.set('from', new Date(request.from * 1000).toISOString());
     if (request.to !== undefined && Number.isFinite(request.to)) url.searchParams.set('to', new Date(request.to * 1000).toISOString());
-    const data = await getJson<OhlcResponse>(url.toString(), request.signal);
+    const data = await getHistoryJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
     const bars = data.bars.map(mapBiQuoteBar).filter((bar): bar is BiQuoteBar => bar !== null).sort((a, b) => a.time - b.time);
     const unique = new Map<number, Bar>(); for (const bar of bars) unique.set(bar.time, bar);
@@ -183,7 +206,7 @@ export class BiQuoteFeed implements DataFeed {
     url.searchParams.set('limit', String(Math.min(Math.max(request.countBack ?? MAX_HISTORY_BARS, 1), MAX_HISTORY_BARS)));
     if (request.from !== undefined && Number.isFinite(request.from)) url.searchParams.set('from', new Date(request.from * 1000).toISOString());
     if (request.to !== undefined && Number.isFinite(request.to)) url.searchParams.set('to', new Date(request.to * 1000).toISOString());
-    const data = await getJson<OhlcResponse>(url.toString(), request.signal);
+    const data = await getHistoryJson<OhlcResponse>(url.toString(), request.signal);
     if (!Array.isArray(data.bars)) throw new Error(`BiQuote returned no candle history for ${request.symbol}.`);
     const closedRows = data.bars.filter((row) => !!row && typeof row === 'object' && (row as Record<string, unknown>).isOpen === false);
     const bars = closedRows.map(mapBiQuoteBar).filter((bar): bar is BiQuoteBar => bar !== null).sort((a, b) => a.time - b.time);
