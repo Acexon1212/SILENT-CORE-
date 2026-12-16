@@ -44,6 +44,7 @@ type Props = {
   executionTimeframe: string;
   pivotSignal: unknown;
   prepareHistory: (symbol: string, frames: readonly CandleInterval[]) => Promise<unknown>;
+  feedReady: boolean;
   active: boolean;
   onSelectSymbol: (symbol: string) => void;
 };
@@ -61,7 +62,7 @@ function entryValues(value: unknown): value is number {
 }
 
 export function PatternIntelligencePanel({
-  client, userId, symbol, symbols, tradingStyle, executionTimeframe, pivotSignal, prepareHistory, active, onSelectSymbol,
+  client, userId, symbol, symbols, tradingStyle, executionTimeframe, pivotSignal, prepareHistory, feedReady, active, onSelectSymbol,
 }: Props) {
   const [scanRows, setScanRows] = useState<ScanRow[]>([]);
   const [scanBusy, setScanBusy] = useState(false);
@@ -131,7 +132,9 @@ export function PatternIntelligencePanel({
       if (sessionResult.error) throw sessionResult.error;
       const token = sessionResult.data.session?.access_token;
       if (!token) throw new Error('Your SILENT CORE session has expired. Sign in again.');
-      const universe = [...new Set([symbol, ...symbols].map((item) => item.trim().toUpperCase()).filter(Boolean))].slice(0, 12);
+      const selected = [...new Set(symbols.map((item) => item.trim().toUpperCase()).filter(Boolean))].slice(0, 12);
+      const universe = selected.includes(symbol.toUpperCase()) || selected.length >= 12
+        ? selected : [symbol.toUpperCase(), ...selected];
       if (!universe.length) throw new Error('Choose at least one market in the SILENT CORE market scanner.');
       const timeframe = tradingStyle === 'FAST_SCALPING' ? '1m'
         : tradingStyle === 'SLOWER_INTRADAY' ? '30m' : '5m';
@@ -182,8 +185,8 @@ export function PatternIntelligencePanel({
   }, [client, userId, symbol, symbols, tradingStyle, prepareHistory]);
 
   useEffect(() => {
-    if (active && userId) void runScan();
-  }, [active, userId, runScan]);
+    if (active && userId && feedReady) void runScan();
+  }, [active, userId, feedReady, runScan]);
 
   const activeResult = scanRows.find((row) => row.symbol === symbol)?.result ?? null;
   const activeScanError = scanRows.find((row) => row.symbol === symbol)?.error ?? null;
@@ -257,8 +260,8 @@ export function PatternIntelligencePanel({
       <article className="pattern-desk-panel pattern-universe-panel">
         <div className="pattern-desk-heading">
           <div><span className="eyebrow">SHARED CORE MARKET UNIVERSE</span><h2>Selected-market pattern scan</h2></div>
-          <button className="pattern-action-button" onClick={() => void runScan()} disabled={scanBusy || !userId}>
-            {scanBusy ? 'SCANNING…' : 'SCAN SELECTED MARKETS'}
+          <button className="pattern-action-button" onClick={() => void runScan()} disabled={scanBusy || !userId || !feedReady}>
+            {scanBusy ? 'SCANNING…' : !feedReady ? 'CONNECTING CORE…' : 'SCAN SELECTED MARKETS'}
           </button>
         </div>
         <p className="pattern-desk-copy">Uses the same selected instruments as Market Scanner (maximum 12 per run). Catalogue availability is not proof of archived history; missing or stale candles remain WAIT_DATA.</p>
