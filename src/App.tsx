@@ -807,7 +807,10 @@ export default function App() {
     void scan();
     const timer = window.setInterval(() => { void scan(); }, 3 * 60_000);
     return () => { alive = false; window.clearInterval(timer); window.removeEventListener('silent-core-scan', manualScan); };
-  }, [scannerSelectionKey, marketCatalogue]);
+  // Re-run the scanner after authentication becomes available. Initial scans can
+  // happen before the private archive bridge exists; without this dependency
+  // those early market histories were never retried for archival.
+  }, [scannerSelectionKey, marketCatalogue, archiveUser?.id]);
 
   function chooseSymbol(nextSymbol: string) {
     setDataQuality(null);
